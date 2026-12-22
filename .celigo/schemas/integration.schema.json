@@ -9,15 +9,23 @@
       "minLength": 1,
       "maxLength": 100,
       "description": "Human-readable name for the integration.",
-      "examples": ["Shopify \u2192 NetSuite Orders"]
+      "examples": [
+        "Shopify → NetSuite Orders"
+      ]
     },
     "description": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "maxLength": 5120,
       "description": "Optional description of the integration's purpose and behavior."
     },
     "readme": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "maxLength": 51200,
       "description": "Long-form README content for the integration (typically Markdown)."
     },
@@ -40,20 +48,36 @@
     "mode": {
       "type": "string",
       "description": "Integration App lifecycle mode.",
-      "enum": ["install", "settings", "uninstall"],
-      "examples": ["install"]
+      "enum": [
+        "install",
+        "settings",
+        "uninstall"
+      ],
+      "examples": [
+        "install"
+      ]
     },
     "settings": {
       "description": "Integration App settings object for this integration."
     },
     "version": {
-      "type": ["string", "null"],
-      "examples": ["1.2.0"],
+      "type": [
+        "string",
+        "null"
+      ],
+      "examples": [
+        "1.2.0"
+      ],
       "description": "Integration App version (or template version) associated with this integration."
     },
     "tag": {
-      "type": ["string", "null"],
-      "examples": ["instance-2"],
+      "type": [
+        "string",
+        "null"
+      ],
+      "examples": [
+        "instance-2"
+      ],
       "description": "Legacy field for distinguishing multiple instances of the same Integration App."
     },
     "updateInProgress": {
@@ -61,7 +85,9 @@
     },
     "celigoAgentAutoRunMode": {
       "type": "boolean",
-      "examples": [false]
+      "examples": [
+        false
+      ]
     },
     "resolvedAt": {
       "type": "string",
@@ -78,7 +104,9 @@
     },
     "childDisplayName": {
       "type": "string",
-      "examples": ["West region store"]
+      "examples": [
+        "West region store"
+      ]
     },
     "flowGroupings": {
       "type": "array",
@@ -86,7 +114,9 @@
       "items": {
         "type": "object",
         "additionalProperties": true,
-        "required": ["name"],
+        "required": [
+          "name"
+        ],
         "properties": {
           "_id": {
             "type": "string",
@@ -95,7 +125,9 @@
           },
           "name": {
             "type": "string",
-            "examples": ["Order sync"]
+            "examples": [
+              "Order sync"
+            ]
           },
           "settings": {
             "type": "object",
@@ -111,7 +143,9 @@
       "items": {
         "type": "object",
         "additionalProperties": true,
-        "required": ["name"],
+        "required": [
+          "name"
+        ],
         "properties": {
           "_id": {
             "type": "string",
@@ -120,7 +154,9 @@
           },
           "name": {
             "type": "string",
-            "examples": ["Inventory APIs"]
+            "examples": [
+              "Inventory APIs"
+            ]
           },
           "settings": {
             "type": "object",
@@ -138,7 +174,9 @@
         "properties": {
           "alias": {
             "type": "string",
-            "examples": ["ordersExport"]
+            "examples": [
+              "ordersExport"
+            ]
           },
           "description": {
             "type": "string"
@@ -178,7 +216,13 @@
     "iLMIgnore": {
       "type": "object",
       "additionalProperties": true
+    },
+    "syncs": {
+      "type": "boolean",
+      "description": "Set to `true` when the integration will hold syncs (Data Ingestion). Fixed at creation: a sync created in any other integration is refused (422 `integration_not_for_sync`), and an update cannot add or remove the flag."
     }
   },
-  "required": ["name"]
+  "required": [
+    "name"
+  ]
 }
