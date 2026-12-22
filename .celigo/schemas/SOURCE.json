@@ -1,0 +1,28 @@
+{
+  "repo": "celigo/ai",
+  "commit": "01b8e9eefa8ad1fa8057a9fa860ff7f2e8bef8a2",
+  "committed": "2026-12-19",
+  "synced": [
+    "api",
+    "connection",
+    "ediprofile",
+    "export",
+    "filedefinition",
+    "flow",
+    "iclient",
+    "import",
+    "lookupcache",
+    "mcp-server",
+    "script",
+    "tool"
+  ],
+  "manual": [
+    "integration",
+    "stack",
+    "asynchelper",
+    "on-premise-agent",
+    "mcp-oauth-provider",
+    "ai-agent",
+    "guardrail"
+  ]
+}
