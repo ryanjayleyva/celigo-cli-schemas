@@ -2,263 +2,527 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Celigo filedefinition",
   "type": "object",
-  "description": "Request schema for creating or updating a file definition.",
-  "properties": {
-    "name": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 100,
-      "description": "Human-readable name for the file definition.",
-      "examples": [
-        "Invoice EDI 810",
-        "Customer CSV Import",
-        "Fixed-Width Payment File"
-      ]
+  "description": "Request schema for creating or updating a file definition.\n\nA fixed-width definition (`format: fixed`) also needs `fixed.rowDelimiter` and\n`fixed.paddingChar`: a create or full update without either fails with 422\n(\"rowDelimiter is a required field for fixed file definitions.\", \"paddingChar is a\nrequired field for fixed width file definitions.\") and saves nothing.\n",
+  "required": [
+    "name",
+    "version",
+    "format",
+    "rules"
+  ],
+  "allOf": [
+    {
+      "$ref": "#/definitions/building-b2b_filedefinition-schemas_base.FileDefinitionBase"
+    }
+  ],
+  "if": {
+    "properties": {
+      "format": {
+        "const": "fixed"
+      }
     },
-    "description": {
-      "type": "string",
-      "maxLength": 10240,
-      "description": "Optional detailed description of the file definition's purpose and format.",
-      "examples": [
-        "Defines the structure for parsing incoming EDI 810 invoice documents"
-      ]
+    "required": [
+      "format"
+    ]
+  },
+  "then": {
+    "required": [
+      "fixed"
+    ],
+    "properties": {
+      "fixed": {
+        "required": [
+          "rowDelimiter",
+          "paddingChar"
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "building-b2b_filedefinition-schemas_base.FileDefinitionBase": {
+      "type": "object",
+      "description": "Writable file definition fields shared by the request and response schemas.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Human-readable name for the file definition.\n",
+          "examples": [
+            "Invoice EDI 810",
+            "Customer CSV Import",
+            "Fixed-Width Payment File"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 10240,
+          "description": "Optional detailed description of the file definition's purpose and format.\n",
+          "examples": [
+            "Defines the structure for parsing incoming EDI 810 invoice documents"
+          ]
+        },
+        "version": {
+          "type": "string",
+          "enum": [
+            "1",
+            "2"
+          ],
+          "description": "Schema version of the file definition. Only incremented for breaking changes.\n",
+          "examples": [
+            "1",
+            "2"
+          ],
+          "markdownEnumDescriptions": [
+            "Original file definition schema version.",
+            "Updated file definition schema version with breaking changes."
+          ]
+        },
+        "format": {
+          "type": "string",
+          "description": "The file format this definition describes.",
+          "enum": [
+            "delimited",
+            "delimited/x12",
+            "delimited/edifact",
+            "delimited/tradacoms",
+            "fixed"
+          ],
+          "markdownEnumDescriptions": [
+            "Standard delimited files (CSV, TSV, etc.).",
+            "EDI X12 format. Carries a `globalId`, assigned by the server when a create on an EDI-licensed account omits it.",
+            "EDI EDIFACT format. Carries a `globalId`, assigned by the server when a create on an EDI-licensed account omits it.",
+            "EDI TRADACOMS format. Needs `version` \"2\" (otherwise 422 `tradacoms_fdr_version_not_supported` \"TRADACOMS file definitions must use version '2'.\") and a `globalId` sent on create — none is assigned. Exports and imports that use it need a `tradacoms` EDI profile in `_ediProfileId`.",
+            "Fixed-width positional format."
+          ]
+        },
+        "documentType": {
+          "type": "string",
+          "enum": [
+            "997",
+            "CONTRL"
+          ],
+          "description": "Marks the definition as an EDI acknowledgement document. A definition whose rules\ngenerate a functional acknowledgement must carry it: the EDI Activity dashboard's\nacknowledgement status reads it, and an X12 997 definition without it fails every\nrecord of a live run of the import that generates the acknowledgement.",
+          "markdownEnumDescriptions": [
+            "X12 functional acknowledgement document type.",
+            "EDIFACT functional acknowledgement document type."
+          ]
+        },
+        "globalId": {
+          "type": "string",
+          "description": "Global identifier mapping to a known EDI standard document definition.\n\nFor `delimited/x12` and `delimited/edifact` on an account with an EDI\nlicense, a create that omits it gets one assigned from the EDI catalog.\nA `delimited/tradacoms` create gets none: without a `globalId` it fails\nwith 400 `global_id_not_provided`. A supplied value must be a catalog\nentry on all three formats (an unknown one fails the create with 422\n`invalid_global_id`). Immutable after creation: a PUT that sends a\ndifferent value, or none, keeps the stored id.\n",
+          "examples": [
+            "3c7a8f2e-1234-5678-9abc-def012345678"
+          ]
+        },
+        "rules": {
+          "type": "array",
+          "description": "Ordered array of recursive parsing/generation `Rule` nodes that\ndescribe the file's structure — segments, elements, loops, and\ntheir relationships. The array shape is the same for every\n`format` (delimited, EDI X12/EDIFACT, and fixed-width): the first\nelement is the file's root rule, EDI envelopes nest through\n`Rule.children`, and openers pair with trailers via\n`Rule.closeRule`. Fixed-width rules list every column in order,\neach element with its `length`.\n\nThe cleared / \"no rules configured\" form is an empty array `[]`.\nThe serialized rules tree must not exceed 20 KB once attached to\nthe parent file definition document. A save doesn't parse a sample,\nso a tree that saves can still fail or drop rows when parsed; test\nit against a sample with `POST /v1/processors/structuredFileParser`.\nA definition an import generates a file with is tested the same\nway with `POST /v1/processors/structuredFileGenerator`, which\nreads the rules differently (see `Rule.maxOccurrence` and\n`Element.referenceValue`).\n",
+          "items": {
+            "$ref": "#/definitions/building-b2b_filedefinition-schemas_rules.Rule"
+          }
+        },
+        "fixed": {
+          "type": "object",
+          "description": "Configuration specific to fixed-width format files.\n\nUsed when `format` is \"fixed\", which requires `rowDelimiter` and `paddingChar`.\n",
+          "properties": {
+            "rowSuffix": {
+              "type": "string",
+              "description": "Character(s) appended after each row during generation.\n",
+              "examples": [
+                "\\n",
+                "\\r\\n"
+              ]
+            },
+            "rowDelimiter": {
+              "type": "string",
+              "description": "Character(s) used to delimit rows during parsing. Required when `format` is \"fixed\".\n\nA delimiter after the last row is read as one more, empty row: a required row\nrule then fails the parse at that line (\"Required rule must have the respective\nrow in the source file\"), and an optional one adds an empty `{}` record. Set\n`skipIntermittentEmptyLines: true` to drop it.\n",
+              "examples": [
+                "\\n",
+                "\\r\\n"
+              ]
+            },
+            "paddingChar": {
+              "type": "string",
+              "description": "Character used to pad fixed-width fields to their required length. Required when\n`format` is \"fixed\".\n",
+              "examples": [
+                " ",
+                "0"
+              ]
+            }
+          }
+        },
+        "delimited": {
+          "type": "object",
+          "description": "Delimiters for every `format` that starts with \"delimited\" (CSV, X12, EDIFACT).\nGeneration always writes these saved values. A version \"2\" `delimited/x12` or\n`delimited/edifact` parse instead reads the element separator, component separator\nand segment terminator from the incoming envelope — the ISA segment for X12, the UNB\nsegment for EDIFACT — and uses them for that parse only, so one definition parses\ninterchanges from partners who use different delimiters. The stored definition is\nnot changed. Version \"1\" definitions and plain delimited files always parse with the\nsaved values; check either behavior against a sample with\n`POST /v1/processors/structuredFileParser`.\n",
+          "properties": {
+            "rowSuffix": {
+              "type": "string",
+              "description": "Segment terminator (X12 `~`, EDIFACT `'`) or other text the generator appends to\nevery row before `rowDelimiter`; rules with `skipRowSuffix: true` omit it. A\nversion \"2\" X12 or EDIFACT parse strips the terminator the envelope declares\ninstead of this value.\n",
+              "examples": [
+                "\\n",
+                "\\r\\n"
+              ]
+            },
+            "rowDelimiter": {
+              "type": "string",
+              "description": "Splits the file into rows when parsing and is written after each row's\n`rowSuffix` when generating. A version \"2\" X12 or EDIFACT parse splits on the\nsegment terminator the envelope declares (plus any line break that follows it),\nso an interchange with no line breaks parses too; generation still writes this\nvalue.\n",
+              "examples": [
+                "\\n",
+                "~\\n"
+              ]
+            },
+            "colDelimiter": {
+              "type": "string",
+              "description": "Separates the elements of a row — `,` for CSV, `*` for X12, `+` for EDIFACT — when\nparsing and generating. A version \"2\" X12 or EDIFACT parse uses the element\nseparator found in the incoming ISA (the character after `ISA`) or UNB segment\ninstead, so a partner's `|`-separated interchange parses against a definition\nsaved with `*`; generation always writes this value.\n",
+              "examples": [
+                ",",
+                "\\t",
+                "*",
+                "|"
+              ]
+            },
+            "compositeDelimiter": {
+              "type": "string",
+              "description": "Separates the sub-elements of a composite element (a rule element whose `value`\nis an object) that does not set its own `delimiter` — `:` is usual for EDIFACT,\n`>` or `:` for X12. A version \"2\" X12 or EDIFACT parse uses the component\nseparator the envelope declares (ISA16 for X12; the character after the syntax\nidentifier in UNB01 for EDIFACT), so composites split correctly whatever the\npartner sends; generation joins sub-elements with this value.\n",
+              "examples": [
+                ":",
+                ">"
+              ]
+            }
+          }
+        },
+        "strict": {
+          "type": "boolean",
+          "description": "Whether to fail on all validation errors.\n\nReserved for future use.\n"
+        },
+        "skipEmptyEndColDelimiter": {
+          "type": "boolean",
+          "description": "Whether to skip trailing empty column delimiters at the end of rows.\n"
+        },
+        "skipIntermittentEmptyLines": {
+          "type": "boolean",
+          "description": "Whether to remove empty rows found in the file content during parsing. On a\nfixed-width definition this includes the empty row a trailing line break adds.\n"
+        },
+        "escapeReleaseChar": {
+          "type": "boolean",
+          "description": "When true, a `?` in front of a delimiter makes that character part of the value\ninstead of a separator (`PO?+W3B` parses as `PO+W3B`); it protects the separators a\nversion \"2\" EDIFACT parse reads from the envelope as well as the saved ones. When\nfalse, `?` is ordinary text and the delimiter after it still splits the element. Set\nit for EDIFACT partners who release characters in their data.\n"
+        },
+        "skipEDIValidation": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether to skip EDI element validation during parsing: element lengths, data types,\ncode lists, mandatory elements and element relationships. Omitted means skipped, so\nthese checks run only when it is `false`. Profile checks (`skipEDIProfileValidation`)\nand missing mandatory segments are separate and still apply.\n"
+        },
+        "skipEDIProfileValidation": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether to skip EDI profile-level validation during parsing.\n"
+        },
+        "externalId": {
+          "type": "string",
+          "description": "External identifier for correlating this file definition with an external system.\n",
+          "examples": [
+            "ext-filedef-12345"
+          ]
+        }
+      }
     },
-    "version": {
-      "type": "string",
-      "enum": ["1", "2"],
-      "description": "Schema version of the file definition. Only incremented for breaking changes.",
-      "examples": ["1", "2"]
-    },
-    "format": {
-      "type": "string",
-      "description": "The file format this definition describes.",
-      "enum": ["delimited", "delimited/x12", "delimited/edifact", "fixed"]
-    },
-    "documentType": {
-      "type": "string",
-      "enum": ["997", "CONTRL"],
-      "description": "EDI document type for acknowledgement documents."
-    },
-    "globalId": {
-      "type": "string",
-      "description": "Global identifier mapping to a known EDI standard document definition. Required for EDI formats when the account has an EDI license enabled. Immutable after creation.",
-      "examples": ["3c7a8f2e-1234-5678-9abc-def012345678"]
-    },
-    "rules": {
-      "type": "array",
-      "description": "Ordered array of recursive parsing/generation Rule nodes describing the file's structure. Must not exceed 20KB serialized.",
-      "items": {
-        "type": "object",
-        "additionalProperties": true,
-        "description": "A single node in the recursive rules tree.",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Optional human-readable identifier for the node.",
-            "examples": ["ST", "ISA", "OrderHeader"]
-          },
-          "elements": {
-            "type": "array",
-            "description": "Field-level definitions extracted from this rule's row/segment.",
-            "items": {
-              "type": "object",
-              "additionalProperties": true,
-              "required": ["name"],
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "description": "Human-readable label or segment-element identifier.",
-                  "examples": [
-                    "Order ID",
-                    "Authorization Information Qualifier",
-                    "orderId"
-                  ]
-                },
-                "value": {
-                  "description": "Machine identifier, row-type matcher, or composite-element definition.",
-                  "oneOf": [
-                    {
-                      "title": "literal",
-                      "type": "string"
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": true,
-                      "required": ["elements"],
-                      "properties": {
-                        "delimiter": {
-                          "type": "string",
-                          "examples": [":", ">", "="]
-                        },
-                        "elements": {
-                          "type": "array"
-                        }
-                      }
-                    }
-                  ],
-                  "examples": ["ISA01", "BEG03", "A", "HDR"]
-                },
-                "type": {
-                  "type": "string",
-                  "enum": ["string", "number", "decimal", "boolean"],
-                  "description": "Type coercion applied to the parsed value.",
-                  "examples": ["string", "number", "decimal", "boolean"]
-                },
-                "required": {
-                  "type": "boolean",
-                  "default": false,
-                  "examples": [true, false]
-                },
-                "minLength": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "maxLength": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "referenceValue": {
-                  "type": "string",
-                  "description": "Handlebars template that resolves to the element's value at runtime, e.g. {{{ediProfile.isa01}}}.",
-                  "examples": [
-                    "{{{ediProfile.isa01}}}",
-                    "{{{ediProfile.tpInterchangeId}}}"
-                  ]
-                },
-                "enum": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "examples": [
-                    ["00", "06", "22"],
-                    ["PR", "RL", "SA", "ZZ"]
-                  ]
-                },
-                "description": {
-                  "type": "string"
-                },
-                "tally": {
-                  "type": "boolean",
-                  "examples": [true]
-                },
-                "counter": {
-                  "type": "boolean",
-                  "examples": [true]
-                },
-                "startPosition": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "length": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "start": {
-                  "type": "integer"
-                },
-                "end": {
-                  "type": "integer"
+    "building-b2b_filedefinition-schemas_rules.Rule": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "A single node in the recursive rules tree.\n\nA rule may carry any combination of the following — none are\nrequired individually, but every rule needs at least one of\n`elements` (to extract fields) or `children` (to nest deeper\nrules) to do anything useful.\n\n**Node roles**\n\n- **Leaf rule** — has `elements` (and usually no `children`).\n  Describes a single row / segment by enumerating its fields.\n- **Branch rule** — has `children` (and optionally `elements`).\n  Used to nest loops / sub-segments.  EDI envelopes always nest\n  their inner segments under `children`.\n- **Container rule** — sets `container: true`.  A loop wrapper\n  that produces no row of its own: a group `name`, a\n  `maxOccurrence` above `1` and no `elements`, with the repeated\n  row's rule under `children`.  On parse it is the only shape\n  that repeats rows (see `container`); generation repeats a rule\n  from its own `maxOccurrence` (see `maxOccurrence`).\n\n**Envelopes and `closeRule`**\n\nEDI envelopes (ISA/IEA, GS/GE, ST/SE, UNB/UNZ, UNG/UNE, UNH/UNT)\npair an opening rule with a trailing rule:\n\n- The opening rule lives in `Rules` / `children`.\n- The matching trailer lives on the opening rule's `closeRule`.\n\n`closeRule` accepts both an object (single trailer rule) and a\none-element array of trailer rules; the parser and the generator\ntreat them equivalently.  In practice the **root** envelope (e.g. IEA / UNZ)\nis written as an object, and **inner** envelopes (e.g. GE / SE /\nUNE) are written as a one-element array — both shapes are valid\nagainst this schema.\n\n**Additional properties**\n\nVendor / runtime extensions (`description`, Celigo-internal\nflags) flow through unchanged.  Consumers should pass unknown\nkeys back on round-trip rather than dropping them.\n",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Optional human-readable identifier for the node.  EDI rules use\nthe segment name (`ST`, `GS`); delimited rules typically\nomit `name` on the root rule.\n",
+          "examples": [
+            "ST",
+            "ISA",
+            "OrderHeader"
+          ]
+        },
+        "elements": {
+          "type": "array",
+          "description": "Field-level definitions extracted from this rule's row /\nsegment.  See `Element` for the per-field shape.\n\nEDI segment rules conventionally include a \"self\" element with\n`name` and `value` set to the segment id (e.g.\n`{\"name\": \"ISA\", \"value\": \"ISA\"}`) followed by one element\nper segment-element (`ISA01`, `ISA02`, ...).  Delimited\nrules use one element per column.  Omit the key on a rule\nwith no elements of its own, such as a container wrapper: an\nempty `elements` array saves, but fails the parse.\n",
+          "items": {
+            "$ref": "#/definitions/building-b2b_filedefinition-schemas_rules.Element"
+          }
+        },
+        "children": {
+          "type": "array",
+          "description": "Nested rules.  Used to build EDI envelope → group →\ntransaction → segment trees, or to model repeating\nsub-segments / loops on any format.\n\nRecursive: every child is itself a `Rule` (with the same\n`elements` / `children` / `closeRule` capabilities).\n",
+          "items": {
+            "$ref": "#/definitions/building-b2b_filedefinition-schemas_rules.Rule"
+          }
+        },
+        "closeRule": {
+          "description": "Trailer rule that closes the loop / envelope this rule opens.\n\nAccepts either:\n- A single `Rule` object (typical at the file root, e.g.\n  IEA / UNZ).\n- A one-element array of `Rule` objects (typical for inner\n  envelopes, e.g. GE / SE / UNE).\n\nBoth shapes are accepted by the parser and the generator, with\nthe same result; tooling that round-trips file definitions\nshould preserve whichever shape the source document uses.\n\nPut it on the rule that opens the envelope (ISA, GS, ST, UNB,\nUNH), never on a `container` wrapper.  A container's close rule\nsaves and parses without an error, but it consumes the row it\nnames, so the rule meant to read that row comes back empty.\nGeneration writes a close rule after the children of the rule\nthat carries it, a `container` wrapper included.  An X12\ninterchange or group trailer (IEA, GE) takes the\n`maxOccurrence` of the rule it closes, or none: a trailer with\n`1` that closes a rule with none can lose a value it reads\nfrom the EDI profile (a known issue, described in the guidance\nof the structured file generator).\n\nFor non-EDI / non-loop rules `closeRule` is omitted.\n",
+          "oneOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/building-b2b_filedefinition-schemas_rules.Rule"
                 }
+              ],
+              "title": "rule"
+            },
+            {
+              "title": "array",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/building-b2b_filedefinition-schemas_rules.Rule"
               }
             }
+          ]
+        },
+        "container": {
+          "type": "boolean",
+          "description": "Marks this rule as a pure loop wrapper that does not emit a\nrow of its own, and on parse is the only way rows repeat: give\nthe wrapper a group `name`, a `maxOccurrence` above `1` and no\n`elements`, and put the repeated row's rule under its\n`children` (for EDI, the `ST` or `UNH` rule with its elements,\nchildren and `closeRule`).  Parsed rows come back as an array\nunder the wrapper's `name`; `container: true` on a rule with\nits own `elements` isn't honored as a loop.\n\nA container repeats up to its `maxOccurrence`, which defaults\nto `1`.  A container with `1`, or without the key, saves and\nparses but matches a single row: in fixed-width and delimited\nfiles the rows after it are dropped without an error, and an\nX12 parse fails at the next row it can't place, naming a\nmandatory segment as missing (for example `Mandatory segment\n\"SE\" is missing on line: 6`).  A rule outside any container\nmatches one row the same way.  Give the wrapper the most rows\nthe file can hold, such as `1000`.\n\nOn generation a rule repeats from its own `maxOccurrence`,\nwhether or not it is a `container` (see `maxOccurrence`).\n",
+          "default": false,
+          "examples": [
+            true,
+            false
+          ]
+        },
+        "maxOccurrence": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Upper bound on how many times this rule may repeat at its\ncurrent position.  On parse rows repeat only under a `container`\nwrapper, so larger values such as `1000` go on the wrapper of\nan `ST` transaction set or a line-item loop; EDI envelopes use\n`1` (one ISA per file, one GS per group).\n\nDefaults to `1`, so a container needs a larger value to repeat\n(see `container`).  A value above `1` on any other rule saves,\nbut the parse refuses it with `Max no. of occurrences for\nsegment \"<name>\" is applicable only if it is a\ncontainer/loop.`  `0` is refused on save and on parse (`if\npresent, maxOccurrence must be greater than or equal to 1`).\n\nGeneration reads it on the rule itself: a child rule is written\nonce per item of the array at its `relativeDataPath` only when\nits `maxOccurrence` is above `1`, whether or not it is a\n`container`.  With `1`, or without the key, the row is built\nonce and elements that take their values from the array's\nitems come out empty, without an error; a row left with no\nvalue after its first element is then written empty or left\nout, as any such row is (see `required`).\n\nOn an X12 ISA, GS, GE or IEA rule, `1` and no key are not\ninterchangeable on generation: with `1` the rule can be\nwritten from other data than without the key (a known issue,\ndescribed in the guidance of the structured file generator).\n",
+          "examples": [
+            1,
+            1000
+          ]
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether this rule must be present in the parsed file.  When\ntrue and the rule does not match, the parser raises a\nvalidation error.  EDI envelope segments (ISA/GS/ST) are\nalways required; optional summary segments are not.\n\nGeneration reads it differently.  `false` leaves the rule's row\nout, without an error, whenever no element after its first\nproduces a value.  `true` doesn't force a row: where the\ngenerator leaves such a row out anyway (`delimited/x12` and\n`delimited/edifact` definitions with `version` `2`, and those\ntwo and `delimited` with `skipEDIValidation: false`), a required\nrule is left out the same way.  With `skipEDIValidation: false`,\nin every format but `fixed`, `true` does make the rule's\n`required` elements mandatory (see `Element.required`).  A rule\nwithout the key writes its rows as with `true`, and its\n`required` elements aren't enforced.\n",
+          "examples": [
+            true,
+            false
+          ]
+        },
+        "skipRowSuffix": {
+          "type": "boolean",
+          "description": "Suppresses emission of `delimited.rowSuffix` after this\nrule's row during generation.  Used on EDI envelope segments\n(ISA / GS / ST) where the segment terminator is part of the\nfollowing row's prefix rather than this row's suffix.\n",
+          "default": false
+        },
+        "description": {
+          "type": "string",
+          "description": "Free-text annotation surfaced in the file-definition editor.\nNo functional impact on parsing.\n"
+        },
+        "relativeDataPath": {
+          "type": "string",
+          "description": "JSON path (relative to the parent rule's record context) that\nthis rule's loop iterates over during generation, or that\nparsed rows are written to during parsing.  Set on repeating\nrules — line-item loops, N1 address loops, ST transaction\ncontainers (e.g. `\"Items\"`, `\"N1\"`, `\"ST\"`).  Omitted on\nsingle-occurrence rules.\n",
+          "examples": [
+            "Items",
+            "N1",
+            "ST"
+          ]
+        },
+        "relationship": {
+          "type": "array",
+          "items": {
+            "type": "string"
           },
-          "children": {
-            "type": "array",
-            "description": "Nested rules."
-          },
-          "closeRule": {
-            "description": "Trailer rule that closes the loop/envelope this rule opens."
-          },
-          "container": {
-            "type": "boolean",
-            "default": false,
-            "description": "Marks this rule as a pure loop wrapper. When true, maxOccurrence MUST be greater than 1.",
-            "examples": [true, false]
-          },
-          "maxOccurrence": {
-            "type": "integer",
-            "minimum": 1,
-            "examples": [1, 1000]
-          },
-          "required": {
-            "type": "boolean",
-            "examples": [true, false]
-          },
-          "skipRowSuffix": {
-            "type": "boolean",
-            "default": false
-          },
-          "relativeDataPath": {
-            "type": "string",
-            "examples": ["Items", "N1", "ST"]
-          },
-          "relationship": {
-            "type": "array",
-            "items": {
+          "description": "X12 / EDIFACT syntax-note (element relationship) codes for\nthis rule's segment.  Each entry is a condition code followed\nby the element positions it binds, comma-separated:\n\n- `C` — conditional: if the first listed element is present,\n  the rest are required (`\"C,06,07\"`).\n- `P` — paired: all listed elements must appear together or\n  not at all (`\"P,04,05\"`).\n- `R` — required: at least one of the listed elements must be\n  present (`\"R,02,03\"`).\n- `E` — exclusion: at most one of the listed elements may be\n  present (`\"E,02,07\"`).\n- `L` — list conditional: if the first element is present, at\n  least one of the rest is required (`\"L,03,04,05\"`).\n\nAlways an array of these code strings (never a plain string).\nPass through unchanged when round-tripping; the parser applies\nthe conditions during EDI validation.\n",
+          "examples": [
+            [
+              "C,06,07",
+              "P,04,05"
+            ],
+            [
+              "L,03,04,05,13",
+              "R,02,03"
+            ]
+          ]
+        },
+        "ignoreIdentifier": {
+          "type": "boolean",
+          "description": "Fixed-width: the rule matches rows without looking for a\nrow-type marker.  Set it on the row rule of a file whose rows\ncarry no marker, inside a `container` so every row is read.\nWithout it such rows parse to one empty record (`{}`) with no\nerror, wrapped or not.\n",
+          "examples": [
+            true
+          ]
+        }
+      }
+    },
+    "building-b2b_filedefinition-schemas_rules.Element": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "A single field / segment-element entry inside a `Rule.elements`\nlist.\n\n**Format-specific usage**\n\n- **Delimited (CSV / TSV)** — one element per column.  `name` is\n  the human label; `value` is the column id used to address the\n  field downstream (e.g. `orderId`, `customerName`).\n- **Fixed-width** — one element per column, gaps included, each\n  with a `length`.  Columns are read in element order;\n  `startPosition` doesn't move a column.\n- **EDI X12 / EDIFACT** — element values follow the segmentNN\n  convention (`ISA01`, `BEG03`, `UNB02`).  Segment-element\n  definitions whose value comes from the trading-partner profile\n  use `referenceValue` to bind a Handlebars template such as\n  `{{{ediProfile.isa01}}}` — the runtime fills the value from\n  the profile at parse time.\n- **Generation** — a definition an import generates a file with\n  writes each element's `value`: literal text, or a Handlebars\n  template filled from the record or the EDI profile.  It doesn't\n  read `referenceValue`.\n\n**Required fields**\n\n`name` is required on every element.  `value` is optional: in\nthe canonical delimited row pattern, only the first element of a\nrule (the row-type marker) carries `value`; subsequent data\ncolumns use `name` only and are read by position.  When\n`value` is set it must be non-empty — the parser uses it as a\nliteral match requirement (`ISA01`, `BEG03`, or the marker\nstring).  Generation needs a `value` on every element: one\nwithout it fails with `INVALID_FILE_DEFINITION` (`Every element\nmust provide a text or numerical \"value\" property.`).\n",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Human-readable label or segment-element identifier.  For EDI,\ndescriptive text such as `Authorization Information\nQualifier`; for delimited data columns, the output key (the\nparser uses `name` as the field key in each parsed\nrecord); for the row-type marker, equals `value` (in a\ncontainer's child rule, a marker whose `name` differs from\nits `value` parses to an empty record without an error).\nNames must be unique within a rule's `elements`: a save or a\nparse with two of the same name is refused (`Sibling element\nnames need to be unique. Duplicate \"<name>\" found in\nelements: [<i>, <j>]`).\n",
+          "examples": [
+            "Order ID",
+            "Authorization Information Qualifier",
+            "orderId"
+          ]
+        },
+        "value": {
+          "description": "Machine identifier, row-type matcher, or composite-element\ndefinition.  Accepts either:\n\n- A **string** — EDI elements use it as the segment-element\n  identifier (`ISA01`, `BEG03`).  In the canonical\n  delimited row pattern, only the first element of the row's\n  rule carries `value` — acting as the literal row-type\n  marker the parser matches against column 0 of every row\n  (e.g. `A`, `HDR`, `02`).  Subsequent data columns omit\n  `value` entirely.  When present must be non-empty.\n- A **composite object** — EDI composite elements (an element\n  whose value is itself a delimited list of sub-elements,\n  e.g. EDIFACT `UNH02` = `S009` or X12 composites split by\n  the component separator) set `value` to an object with a\n  `delimiter` and nested `elements`.  See `CompositeValue`.\n\nIn a definition that generates a file, a string `value` is the\ntext written for the element: literal text, or a Handlebars\ntemplate filled from the record or the EDI profile\n(`{{{[Purchase Order Number]}}}`,\n`{{{ediProfile.controlNumber}}}`).\n",
+          "oneOf": [
+            {
+              "title": "literal",
               "type": "string"
             },
-            "examples": [["C,06,07", "P,04,05"]]
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/building-b2b_filedefinition-schemas_rules.CompositeValue"
+                }
+              ],
+              "title": "composite"
+            }
+          ],
+          "examples": [
+            "ISA01",
+            "BEG03",
+            "A",
+            "HDR"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "string",
+            "number",
+            "decimal",
+            "boolean"
+          ],
+          "description": "Type coercion applied to the parsed value before it reaches\ndownstream mapping / output.  Defaults to string when omitted.\nEDI numeric segments (control numbers, dates) typically set\n`type: number`; decimal-valued EDI elements (monetary\namounts, quantities) use `type: decimal`.\n",
+          "examples": [
+            "string",
+            "number",
+            "decimal",
+            "boolean"
+          ],
+          "markdownEnumDescriptions": [
+            "Keeps the parsed value as text; the default when type is omitted.",
+            "Coerces the parsed value to a number, used for EDI control numbers, dates, and numeric fields.",
+            "Coerces the parsed value to a decimal number; written for EDI R-type (decimal) elements such as monetary amounts and quantities.",
+            "Coerces the parsed value to a boolean."
+          ]
+        },
+        "required": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether the parser should fail when this element is missing\nor blank.  Defaults to false.  EDI envelope qualifiers and\ntransaction header fields (ISA/GS/ST elements) are\nconventionally marked required.  Generation enforces it only\non a rule that is itself `required: true`, in a definition\nwith `skipEDIValidation: false` and a `format` other than\n`fixed`: an empty value fails with `mandatory_element_absent`.\nAnywhere else an empty value isn't an error.\n",
+          "examples": [
+            true,
+            false
+          ]
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Inclusive minimum string length.  Used heavily on EDI\nelements where the X12 / EDIFACT standard fixes the length\nof envelope qualifiers (e.g. `ISA05` is exactly 2 chars,\n`ISA13` is exactly 9 chars).  A parse refuses a shorter value\n(`Min. length not met for the field \"ISA06\"`).  Generation\ndoesn't pad to it; see `maxLength`.\n"
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Inclusive maximum string length.  See `minLength` for\nusage notes.\n\nGeneration pads a shorter non-empty value with spaces up to\n`maxLength` (`minLength` doesn't pad).  An empty value stays\nempty, except on ISA02/ISA04 elements that keep their\nstandard names (`Authorization Information`, `Security\nInformation`), which are written as `maxLength` spaces.  So a\ngenerate definition keeps the fixed-width X12 ISA at full\nwidth (ISA02/ISA04 10 characters, ISA06/ISA08 15, 106\ncharacters with the terminator) only with `maxLength` on\nthose elements.  Without it, a blank `isa02` comes out empty\nand an unpadded interchange id short, and Celigo's own parser\nrefuses that ISA (`Mandatory element \"ISA02\" is not present`,\n`Min. length not met for the field \"ISA06\"`).  With\n`skipEDIValidation: false`, in every format but `fixed`, a value\nlonger than `maxLength` fails the generation (`Max. length not\nmet for the field \"<name>\"`); otherwise it is written as it is.\n"
+        },
+        "referenceValue": {
+          "type": "string",
+          "description": "Handlebars template that resolves to the element's value at\nruntime instead of being read from the file.  Most common use\nis binding EDI envelope fields to the trading-partner\nprofile, e.g. `{{{ediProfile.isa01}}}` or\n`{{{ediProfile.tpInterchangeId}}}`.  Generation doesn't read\nit: a definition that generates a file carries the template\nin `value`, and an element with both is written as its\n`value`.\n\nThe linked EDI profile's fields resolve under\n`ediProfile.*`.  X12 profiles: `isa01`, `isa02`, `isa03`,\n`isa04`, `tpIdQualifier`, `tpInterchangeId`, `myIdQualifier`,\n`myInterchangeId`, `isa11`, `isa12`, `isa14`, `isa15`,\n`isa16`, `tpGroupId`, `myGroupId`, `gs07`, `gs08`.  EDIFACT\nprofiles: `unb010_0001`, `unb010_0002`, `tpIdQualifier`,\n`myIdQualifier`, `tpInterchangeId`, `myInterchangeId`,\n`versionNumber`, `releaseNumber`, `controllingAgency`.  Both\nstandards also expose the profile's `name`, `description`,\n`fileType`, and `controlNumber` (the rolling interchange\ncontrol number — for generate-direction control-number\npositions such as ISA13).  There are no `isa05`–`isa08`\nkeys: the sender/receiver qualifier and ID positions bind to\n`tpIdQualifier` / `tpInterchangeId` / `myIdQualifier` /\n`myInterchangeId` (`tp*` is the trading partner's identity,\n`my*` is yours — which pair lands in ISA05/06 vs ISA07/08\ndepends on who sends the document).  Field meanings are\ndocumented in the EDI Profiles spec.\n\nUse triple-stash (`{{{...}}}`) to avoid HTML escaping for\nEDI control characters.\n",
+          "examples": [
+            "{{{ediProfile.isa01}}}",
+            "{{{ediProfile.tpInterchangeId}}}"
+          ]
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Enumerated set of allowed values.  Used to enforce EDI code\nlists (e.g. BEG01 purpose codes `[\"00\", \"06\", \"22\"]`,\nBEG02 type codes `[\"PR\", \"RL\", \"SA\", \"ZZ\"]`).  When set,\nthe parser rejects values outside the list.\n",
+          "examples": [
+            [
+              "00",
+              "06",
+              "22"
+            ],
+            [
+              "PR",
+              "RL",
+              "SA",
+              "ZZ"
+            ]
+          ]
+        },
+        "description": {
+          "type": "string",
+          "description": "Free-text annotation surfaced in the file-definition editor.\nNo functional impact on parsing.\n"
+        },
+        "tally": {
+          "type": "boolean",
+          "description": "Marks this element's parsed value as a running tally that the\ngenerator accumulates across loop iterations.  The\naccumulated total is referenced from trailer segments via the\n`{{_tally.[Element Name]}}` Handlebars helper (e.g. W04\n\"Number of Units Shipped\" tallied into the W03 total).\n",
+          "examples": [
+            true
+          ]
+        },
+        "counter": {
+          "type": "boolean",
+          "description": "Marks this element as an auto-incrementing counter the\ngenerator fills per emitted row / iteration (e.g. LX\nassigned numbers, HL hierarchical ids).  A template reads the\ncount as `{{{_counter.[<element name>]}}}`: with the flag on\nan X12 ST02, that reference is `1` in the first transaction\nset's ST02 and SE02, `2` in the second's, and in GE01 the\nnumber of sets written.  Without the flag the reference comes\nout empty.\n",
+          "examples": [
+            true
+          ]
+        },
+        "ignore": {
+          "type": "boolean",
+          "description": "When true, the parser reads the element (on a fixed-width row\nit still takes its `length`) but leaves it out of the parsed\nrecord.\n",
+          "examples": [
+            true
+          ]
+        },
+        "startPosition": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Doesn't place the column: fixed-width columns are read in\nelement order, each `length` characters wide, so a definition\nthat skips columns misreads them without an error.  Describe a\ngap with a placeholder element of the gap's width instead.\n"
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Fixed-width: column width in characters.  Every fixed-width\nelement needs one; the parser refuses an element without it\n(`Every fixed width element must provide a \"length\" property\nbetween 1 and 512.`).\n"
+        },
+        "start": {
+          "type": "integer",
+          "description": "Legacy fixed-width start offset, paired with `end`.  It doesn't\nreplace `length`: an element with `start`/`end` and no\n`length` is refused.\n"
+        },
+        "end": {
+          "type": "integer",
+          "description": "Legacy fixed-width end offset, paired with `start`.  It doesn't\nreplace `length`: an element with `start`/`end` and no\n`length` is refused.\n"
+        }
+      }
+    },
+    "building-b2b_filedefinition-schemas_rules.CompositeValue": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "elements"
+      ],
+      "description": "Composite-element value: an EDI element whose value is itself a\ndelimited list of sub-elements.  Used for EDIFACT composites\n(e.g. `UNH02` = message identifier `S009`, `DTM01` =\ndate/time/period `C507`) and X12 composites split by the\ncomponent element separator.\n\nThe parser joins / splits the nested `elements` using\n`delimiter` (falling back to the file-level\n`delimited.compositeDelimiter` when omitted).  Sub-elements\nfollow the same `Element` shape as top-level segment elements —\ntypically just `name` + `value` pairs.\n",
+      "properties": {
+        "delimiter": {
+          "type": "string",
+          "description": "Component separator used between the composite's\nsub-elements, e.g. `\":\"` (EDIFACT default) or `\">\"` /\n`\"=\"` (X12 component separators).  Optional; when omitted\nthe file-level composite delimiter applies.\n",
+          "examples": [
+            ":",
+            ">",
+            "="
+          ]
+        },
+        "elements": {
+          "type": "array",
+          "description": "Ordered sub-elements of the composite.  Each entry is an\n`Element` (recursively — composites may nest), though in\npractice sub-elements carry only `name` and a literal or\nHandlebars `value`.\n",
+          "items": {
+            "$ref": "#/definitions/building-b2b_filedefinition-schemas_rules.Element"
           }
         }
       }
-    },
-    "fixed": {
-      "type": "object",
-      "description": "Configuration specific to fixed-width format files.",
-      "properties": {
-        "rowSuffix": {
-          "type": "string"
-        },
-        "rowDelimiter": {
-          "type": "string"
-        },
-        "paddingChar": {
-          "type": "string"
-        }
-      }
-    },
-    "delimited": {
-      "type": "object",
-      "description": "Configuration specific to delimited format files (CSV, EDI, etc.).",
-      "properties": {
-        "rowSuffix": {
-          "type": "string"
-        },
-        "rowDelimiter": {
-          "type": "string"
-        },
-        "colDelimiter": {
-          "type": "string"
-        },
-        "compositeDelimiter": {
-          "type": "string"
-        }
-      }
-    },
-    "strict": {
-      "type": "boolean"
-    },
-    "skipEmptyEndColDelimiter": {
-      "type": "boolean"
-    },
-    "skipIntermittentEmptyLines": {
-      "type": "boolean"
-    },
-    "escapeReleaseChar": {
-      "type": "boolean"
-    },
-    "skipEDIValidation": {
-      "type": "boolean"
-    },
-    "skipEDIProfileValidation": {
-      "type": "boolean",
-      "default": false
-    },
-    "externalId": {
-      "type": "string",
-      "examples": ["ext-filedef-12345"]
     }
-  },
-  "required": ["name", "version", "format", "rules"]
+  }
 }

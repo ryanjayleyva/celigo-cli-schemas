@@ -2,498 +2,1887 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Celigo api",
   "type": "object",
-  "description": "Request body for creating or updating an API. For builder-mode APIs, populate the `builder` object; for script-mode APIs, populate `script`. Set `type` explicitly to `builder` or `script`.",
-  "properties": {
-    "name": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 100,
-      "description": "Display name.",
-      "examples": ["Customer API", "Order Management API"]
-    },
-    "_integrationId": {
-      "type": ["string", "null"],
-      "format": "objectId",
-      "x-celigo-refModel": "integrations",
-      "description": "Integration this API belongs to. Builder mode only.",
-      "examples": ["5e9a8f7c6b3d2a0011c4e5f6"]
-    },
-    "_apiGroupingId": {
-      "type": ["string", "null"],
-      "format": "objectId",
-      "description": "One of the owning integration's apiGroupings. Requires _integrationId in the same write."
-    },
-    "description": {
-      "type": "string",
-      "description": "Optional description of the API's purpose.",
-      "examples": ["API for managing customer records in Salesforce"]
-    },
-    "type": {
-      "type": "string",
-      "enum": ["builder", "script"],
-      "default": "script",
-      "description": "API mode. Cannot be changed after creation.",
-      "examples": ["builder"]
-    },
-    "version": {
-      "type": "string",
-      "default": "v1",
-      "pattern": "^[a-zA-Z0-9\\-_\\.]+$",
-      "description": "Version segment of the public URL (/{version}/{relativeURI}).",
-      "examples": ["v1", "v2", "v1.0"]
-    },
-    "disabled": {
-      "type": "boolean",
-      "default": false,
-      "examples": [false]
-    },
-    "timeoutPeriod": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 120,
-      "description": "Request-timeout override in seconds (1-120).",
-      "examples": [120, 30]
-    },
-    "logging": {
+  "description": "Request body for creating or updating an API.\n\nFor builder-mode APIs, populate the `builder` object; the `script` field is\nignored. `builder.request` can be omitted on create — the API has no route\nuntil `relativeURI` and `method` are set — but when it is present it must\ncarry both, or the write fails with 422 `invalid_api_builder_request`. For\nscript-mode APIs, populate `script` with `_scriptId` and `function`; the\n`builder` field is ignored. On PUT, send the complete object — omitted\nfields revert to defaults, except `disabled` on a builder-mode API, which\nis left unset (the API reads back with no `disabled` key), and except where\na field's own description says otherwise.\n\nSet `type` explicitly to `builder` or `script`. The server infers `script`\nwhen `type` is omitted, but new APIs must declare it.",
+  "required": [
+    "name",
+    "type"
+  ],
+  "allOf": [
+    {
+      "$ref": "#/definitions/building-apis_schemas_base.APIBase"
+    }
+  ],
+  "definitions": {
+    "building-apis_schemas_base.APIBase": {
       "type": "object",
-      "description": "Execution-logging settings. Can only be changed via PATCH, not PUT.",
+      "description": "Writable fields shared by the request and response schemas.",
       "properties": {
-        "mode": {
+        "name": {
           "type": "string",
-          "enum": ["basic", "standard", "detailed", "accountLevel", "noLogging"]
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name.",
+          "examples": [
+            "Customer API",
+            "Order Management API"
+          ]
         },
-        "debugUntil": {
+        "_integrationId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "objectId",
+          "description": "Integration this API belongs to. **Builder mode only** — a script-mode\nAPI is always account-level and the server silently drops this field.\nSend `null` (or omit) to keep the API account-level; on reads the field\nis omitted when unset, never `null`.",
+          "examples": [
+            "5e9a8f7c6b3d2a0011c4e5f6"
+          ]
+        },
+        "_apiGroupingId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "objectId",
+          "description": "One of the owning integration's `apiGroupings`, subdividing its APIs.\nRequires `_integrationId` in the same write — sent without it, the server\nsilently drops both — so builder mode only. `PUT /v1/apis/updateApiGrouping`\nregroups many APIs at once; this field carries the same value on a single\nAPI. On reads the field is omitted when unset, never `null`.",
+          "examples": [
+            "60a1b2c3d4e5f60012345678"
+          ]
+        },
+        "description": {
           "type": "string",
-          "format": "date-time"
-        }
-      }
-    },
-    "traceKeyTemplate": {
-      "type": "string",
-      "maxLength": 1024,
-      "description": "Handlebars template that computes each request's trace key.",
-      "examples": ["{{record.orderId}}"]
-    },
-    "pagination": {
-      "type": "object",
-      "description": "Cursor pagination for builder-mode APIs.",
-      "properties": {
-        "enabled": {
+          "description": "Optional description of the API's purpose.",
+          "examples": [
+            "API for managing customer records in Salesforce"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "builder",
+            "script"
+          ],
+          "default": "script",
+          "description": "API mode. Cannot be changed after creation. Defaults to `script` when\nomitted on create; legacy script APIs created before builder mode may\nomit it on reads as well.",
+          "examples": [
+            "builder"
+          ],
+          "markdownEnumDescriptions": [
+            "Visual configuration with request/response mapping and transformations.",
+            "Custom JavaScript function for complete control over API behavior."
+          ]
+        },
+        "version": {
+          "type": "string",
+          "default": "v1",
+          "pattern": "^[a-zA-Z0-9\\-_\\.]+$",
+          "description": "Version segment of the public URL (`/apis/{version}{relativeURI}`).",
+          "examples": [
+            "v1",
+            "v2",
+            "v1.0"
+          ]
+        },
+        "disabled": {
           "type": "boolean",
-          "examples": [true]
+          "default": false,
+          "description": "When true, the API rejects all incoming requests.",
+          "examples": [
+            false
+          ]
+        },
+        "isSchemaValidationActive": {
+          "type": "boolean",
+          "description": "When true, every call is checked before any step runs: a request that fails the\nrequest's `bodySchema` (methods other than GET; a missing body counts as empty) or\nomits a `queryParams[].required` parameter is refused with 400 and one error per finding\n— `request_body_schema_validation_failed`, whose `path`, `keyword`, and `params` name\nthe failing rule, or `request_query_param_required` (\"Query parameter '<key>' is\nrequired and must not be empty.\") — and a response that fails its own `bodySchema` is\nreplaced by 500 `response_body_schema_validation_failed` with no field detail (a 204\nresponse is not checked). A request `bodySchema` that cannot be compiled, such as one\nwith a `$ref` to a missing pointer, fails every call with 501 `body_schema_not_compilable`\n(\"The body schema at builder.request.bodySchema could not be compiled.\").\n`POST /v1/apis/{_id}/test/run` applies the request checks and answers 400 with the same\ncodes; a response that fails its schema stays 200 there. Absent means off; also settable\nthrough `PATCH /v1/apis/{_id}` at `/isSchemaValidationActive`.",
+          "examples": [
+            true
+          ]
+        },
+        "failOnOfflineConnection": {
+          "type": "boolean",
+          "description": "When true, a call to a builder-mode API is refused before any step runs if a connection\nthe API uses is offline. Set to true on create when omitted. Present on responses only\nwhen set: a PUT that omits it removes it, which turns the check off, and\n`PATCH /v1/apis/{_id}` on `/failOnOfflineConnection` changes it on its own.",
+          "examples": [
+            true
+          ]
+        },
+        "timeoutPeriod": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 120,
+          "description": "Request-timeout override in seconds (1–120). `0` is a sentinel meaning \"use the\n120-second default\" — the server rewrites it on write, so a stored value is never 0.\nA call still running when the timeout passes answers 504 `api_timeout`. With\n`failOnOfflineConnection` false or absent, a step whose connection is offline holds the\ncall until then.",
+          "examples": [
+            120,
+            30
+          ]
+        },
+        "logging": {
+          "type": "object",
+          "description": "Execution-logging settings for the API. Builder-mode APIs are\ninitialized to `{\"mode\": \"basic\"}` at creation (when the account\nlicense has logging enabled), so the field is present on responses\nfrom the start.\n\nPOST and PUT bodies cannot set or change this field — the server\nignores it silently (the write succeeds and the stored value is\nuntouched). `PATCH /v1/apis/{_id}` with the `/logging/mode` and\n`/logging/debugUntil` paths is the only way to change it.",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "basic",
+                "standard",
+                "detailed",
+                "accountLevel",
+                "noLogging"
+              ],
+              "description": "Which logging level applies to requests handled by this API. Every\nmode that logs records the step list that\n`GET /v1/apis/{_id}/requests/{executionId}` returns, `basic` included;\nthe level decides how much per-record payload the log-data query can\nreturn. Payload-capturing modes (`standard`, `detailed`) require payload\nstorage to be enabled for the account — without it, changing the\nmode fails with `422` (code `payload_storage_required`).",
+              "markdownEnumDescriptions": [
+                "Log request metadata and the trace view's step list, with the least per-record payload.",
+                "Log request metadata plus headers and summary step information.",
+                "Full capture including per-step trace logs, viewable in the run-history trace view.",
+                "Defer to the account's logging settings.",
+                "Disable request logging entirely — no run-history entries are produced."
+              ]
+            },
+            "debugUntil": {
+              "type": "string",
+              "format": "date-time",
+              "description": "While this timestamp is in the future, requests are captured in\nfull debug mode regardless of `mode`. Clears itself once the\nwindow passes. Setting it requires payload storage to be enabled\nfor the account.",
+              "examples": [
+                "2026-05-15T14:00:00.000Z"
+              ]
+            }
+          }
+        },
+        "traceKeyTemplate": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Handlebars template that computes each request's trace key from the\nrequest payload, used to correlate run-history entries with source\nrecords. Absent from responses until set.",
+          "examples": [
+            "{{record.orderId}}"
+          ]
+        },
+        "pagination": {
+          "type": "object",
+          "description": "Cursor pagination for builder-mode APIs. The first lookup (export\nstep) in `builder.routers` is the volume driver: when pagination is\nenabled, each call to the public endpoint returns one source page of\nthat lookup instead of draining it. The mapped response body keeps its\nown keys at the root and gains one reserved `pagination` object,\n`{\"has_more\": boolean, \"next_cursor\": string}` — no `data` wrapper.\n`next_cursor` is present only while `has_more` is true, and a page\nthat maps to no records is just `{\"pagination\": {\"has_more\": false}}`.\nA root-level `pagination` mapping in the success response is\noverwritten by the platform object at runtime.\n\nCallers fetch the next page by resending the request unchanged with\nthe cursor in the `Celigo-Next-Cursor` request header — for every\nHTTP method; a `next_cursor` field in the request body is ordinary\npayload, not a cursor. Resending a cursor returns the same page again.\nCursor faults fail the invocation with `400`:\n`invalid_cursor_format`, `cursor_signature_invalid` (the cursor was\naltered), `cursor_version_unsupported`, `cursor_api_mismatch` (the\ncursor was issued by a different API), `cursor_filter_mismatch` (the\npath, query, or body differs from the request that issued the cursor),\nor `cursor_not_supported_for_api` (a cursor sent to an API whose\npagination is off). Cursors expire and are then rejected with `410\ncursor_expired`; a response hook that turns the mapped body into a\nnon-object fails with `422 api_pagination_response_not_object`.\n\nSaving the volume-driver export — even with no changes — invalidates\nevery cursor issued so far: the next call with one returns `200` with\nan empty final page, `{\"pagination\": {\"has_more\": false}}`, as if the\nsource were exhausted; restart from the first page without a cursor.\nSaving the API document itself leaves issued cursors valid.\nA success response whose `statusCode` is `204` returns no body, so the\n`pagination` object and cursor are lost with it — a paginated API\nneeds a body-bearing success status.\n\nAbsent from responses until set. A PUT that omits `pagination` keeps\nthe stored value; send `{\"enabled\": null}` to clear it (the field is\nthen absent again).",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "When true, invocations return one volume-driver page per request\nplus the reserved `pagination` object, and accept the\n`Celigo-Next-Cursor` header. Saving `true` requires a builder-mode\nAPI whose first lookup is an HTTP, Salesforce, or NetSuite export\nwith source paging configured; otherwise the write fails with\n`422` `api_pagination_no_volume_driver` (no lookup at all),\n`api_pagination_adapter_not_supported` (any other adaptor), or\n`api_pagination_source_not_paged` (lookup without paging). The\nsame check repeats on every later save of the API and at every\ninvocation while the stored value is true: if the volume driver\nloses its paging afterwards (the export save itself succeeds),\nevery call fails with `400 api_pagination_source_not_paged` and\nevery PUT or PATCH of the API — including one that omits\n`pagination` — is refused with the `422` until paging is restored\nor this flag is set to false. When false, a `Celigo-Next-Cursor`\nheader is rejected with `400 cursor_not_supported_for_api`.",
+              "examples": [
+                true
+              ]
+            }
+          }
+        },
+        "script": {
+          "$ref": "#/definitions/building-apis_schemas_script.Script"
+        },
+        "builder": {
+          "$ref": "#/definitions/building-apis_schemas_builder.Builder"
+        },
+        "shipworks": {
+          "$ref": "#/definitions/building-apis_schemas_shipworks.Shipworks"
+        },
+        "draft": {
+          "type": "boolean",
+          "description": "When true, this API is a draft that auto-deletes when its expiry passes\n(`draftExpiresAt` in the response). Set at creation; an update can clear the\nflag but never set it."
         }
       }
     },
-    "script": {
+    "building-apis_schemas_script.Script": {
       "type": "object",
-      "description": "Script-mode configuration.",
-      "required": ["_scriptId", "function"],
+      "description": "Script-mode configuration. Callers reach the API at `/v1/apis/{_id}/request`, and the\nreferenced function is called with one `options` object: `method`, `headers` (the\nrequest's headers, without `Authorization`), `queryString` (the parsed query string),\n`body`, and `rawBody` (the body as received, a string). On a GET, `body` is absent and\n`rawBody` is empty. It returns `{statusCode, headers, body}`: `headers` is optional,\nand `body` may be any JSON value, an array included.",
       "properties": {
         "_scriptId": {
           "type": "string",
           "format": "objectId",
-          "x-celigo-refModel": "scripts",
-          "examples": ["60a2c4e6f321d800129a1a3c"]
+          "description": "Reference to the script resource containing the handler function.",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
         },
         "function": {
           "type": "string",
-          "examples": ["handleRequest", "processOrder"]
+          "description": "Name of the function to invoke within the script.",
+          "examples": [
+            "handleRequest",
+            "processOrder"
+          ]
         }
-      }
+      },
+      "required": [
+        "_scriptId",
+        "function"
+      ]
     },
-    "builder": {
+    "building-apis_schemas_builder.Builder": {
       "type": "object",
       "description": "Builder-mode configuration defining request structure, routing, and response mapping.",
       "properties": {
         "request": {
-          "type": "object",
-          "required": ["relativeURI", "method"],
-          "properties": {
-            "name": {
-              "type": "string",
-              "maxLength": 200,
-              "examples": ["Get Customer", "Create Order"]
-            },
-            "description": {
-              "type": "string",
-              "maxLength": 10240
-            },
-            "relativeURI": {
-              "type": "string",
-              "maxLength": 131072,
-              "pattern": "^\\/[a-zA-Z0-9:_*\\/\\-\\.]*$",
-              "description": "URI path relative to the version. Use colon notation for path params: /customers/:id.",
-              "examples": ["/customers/:id", "/orders"]
-            },
-            "method": {
-              "type": "string",
-              "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"],
-              "examples": ["GET", "POST"]
-            },
-            "headers": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "key": {
-                    "type": "string",
-                    "maxLength": 256,
-                    "pattern": "^[a-zA-Z0-9_-]+$"
-                  },
-                  "description": {
-                    "type": "string",
-                    "maxLength": 10240
-                  }
-                }
-              }
-            },
-            "pathParams": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "key": {
-                    "type": "string",
-                    "maxLength": 256
-                  },
-                  "description": {
-                    "type": "string",
-                    "maxLength": 10240
-                  }
-                }
-              }
-            },
-            "queryParams": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "key": {
-                    "type": "string",
-                    "maxLength": 256,
-                    "pattern": "^[a-zA-Z0-9_\\-:\\/]*$"
-                  },
-                  "dataType": {
-                    "type": "string",
-                    "enum": ["string", "number", "boolean"]
-                  },
-                  "description": {
-                    "type": "string",
-                    "maxLength": 10240
-                  }
-                }
-              }
-            },
-            "bodySchema": {
-              "type": "object",
-              "additionalProperties": true,
-              "description": "JSON Schema describing the expected request body structure."
-            },
-            "mockRequest": {
-              "type": "object",
-              "properties": {
-                "body": {
-                  "type": "object"
-                },
-                "headers": {
-                  "type": "object"
-                },
-                "pathParams": {
-                  "type": "object"
-                },
-                "queryParams": {
-                  "type": "object"
-                }
-              }
-            },
-            "transform": {
-              "type": "object",
-              "properties": {
-                "_scriptId": {
-                  "type": "string",
-                  "format": "objectId",
-                  "x-celigo-refModel": "scripts"
-                },
-                "function": {
-                  "type": "string"
-                }
-              }
-            }
-          }
+          "$ref": "#/definitions/building-apis_schemas_api-request.ApiRequest"
         },
         "routers": {
           "type": "array",
-          "description": "Optional routers for conditional processing before the response stage. APIs only support first_matching_branch routing.",
+          "description": "Optional routers for conditional processing before the response stage.",
+          "items": {
+            "$ref": "#/definitions/building-apis_schemas_router.Router"
+          }
+        },
+        "responseRouter": {
+          "$ref": "#/definitions/building-apis_schemas_response-router.ResponseRouter"
+        },
+        "responses": {
+          "type": "array",
+          "description": "Response configurations. Must include exactly one `success` and one `fail`\nresponse; additional `custom` responses are optional. Order matters: the response\nrouter returns the first response whose `inputFilter` matches, and a response without\none matches every request.",
+          "items": {
+            "$ref": "#/definitions/building-apis_schemas_api-response.ApiResponse"
+          }
+        }
+      }
+    },
+    "building-apis_schemas_api-request.ApiRequest": {
+      "type": "object",
+      "description": "Request configuration for a builder-mode API endpoint.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Display name.",
+          "examples": [
+            "Get Customer",
+            "Create Order"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 10240,
+          "description": "Optional description.",
+          "examples": [
+            "Retrieves customer information by ID"
+          ]
+        },
+        "relativeURI": {
+          "type": "string",
+          "maxLength": 131072,
+          "pattern": "^\\/[a-zA-Z0-9:_*\\/\\-\\.]*$",
+          "description": "URI path relative to the version. Callers reach the API at\n`https://api.integrator.io/apis/{version}{relativeURI}` (on the account's regional\nhost outside the US), with the account's API token. Use colon notation for path\nparams: `/customers/:id`.",
+          "examples": [
+            "/customers/:id",
+            "/orders",
+            "/products/:productId/variants/:variantId"
+          ]
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ],
+          "description": "HTTP method for the API endpoint.",
+          "examples": [
+            "GET",
+            "POST"
+          ],
+          "markdownEnumDescriptions": [
+            "Retrieve data from the endpoint.",
+            "Submit data to the endpoint.",
+            "Replace data at the endpoint.",
+            "Partially update data at the endpoint.",
+            "Remove data at the endpoint."
+          ]
+        },
+        "headers": {
+          "type": "array",
+          "description": "Expected request headers.",
           "items": {
             "type": "object",
             "properties": {
-              "id": {
+              "key": {
                 "type": "string",
-                "examples": ["router_001", "validation_router"]
+                "maxLength": 256,
+                "pattern": "^[a-zA-Z0-9_-]+$",
+                "description": "Header name",
+                "examples": [
+                  "Content-Type",
+                  "X-API-Key"
+                ]
               },
-              "name": {
-                "type": "string"
-              },
-              "routeRecordsTo": {
+              "description": {
                 "type": "string",
-                "enum": ["first_matching_branch"],
-                "default": "first_matching_branch"
-              },
-              "routeRecordsUsing": {
+                "maxLength": 10240,
+                "description": "Description of the header's purpose",
+                "examples": [
+                  "API key for authentication"
+                ]
+              }
+            }
+          }
+        },
+        "pathParams": {
+          "type": "array",
+          "description": "Path parameters defined in the `relativeURI`.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
                 "type": "string",
-                "enum": ["input_filters", "script"],
-                "default": "input_filters"
+                "maxLength": 256,
+                "description": "Parameter name (without the colon prefix)",
+                "examples": [
+                  "id",
+                  "customerId"
+                ]
               },
-              "script": {
-                "type": "object",
-                "properties": {
-                  "_scriptId": {
-                    "type": "string",
-                    "format": "objectId",
-                    "x-celigo-refModel": "scripts"
-                  },
-                  "function": {
-                    "type": "string"
-                  }
-                }
+              "description": {
+                "type": "string",
+                "maxLength": 10240,
+                "description": "Description of the parameter",
+                "examples": [
+                  "Unique identifier of the customer"
+                ]
+              }
+            }
+          }
+        },
+        "queryParams": {
+          "type": "array",
+          "description": "Expected query string parameters.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "maxLength": 256,
+                "pattern": "^[a-zA-Z0-9_\\-:\\/]*$",
+                "description": "Query parameter name",
+                "examples": [
+                  "limit",
+                  "offset",
+                  "filter"
+                ]
               },
-              "branches": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "name": {
-                      "type": "string"
-                    },
-                    "inputFilter": {
-                      "type": "object"
-                    },
-                    "nextRouterId": {
-                      "type": "string",
-                      "examples": ["apiRouter"]
-                    },
-                    "pageProcessors": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "enum": ["export", "import"]
-                          },
-                          "_exportId": {
-                            "type": "string",
-                            "format": "objectId",
-                            "x-celigo-refModel": "exports"
-                          },
-                          "_importId": {
-                            "type": "string",
-                            "format": "objectId",
-                            "x-celigo-refModel": "imports"
-                          },
-                          "hooks": {
-                            "type": "object"
-                          }
-                        }
+              "dataType": {
+                "type": "string",
+                "enum": [
+                  "string",
+                  "number",
+                  "boolean"
+                ],
+                "description": "Expected data type of the parameter",
+                "examples": [
+                  "string"
+                ],
+                "markdownEnumDescriptions": [
+                  "Parameter value is a text string.",
+                  "Parameter value is a numeric value.",
+                  "Parameter value is true or false."
+                ]
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 10240,
+                "description": "Description of the parameter",
+                "examples": [
+                  "Maximum number of records to return"
+                ]
+              },
+              "required": {
+                "type": "boolean",
+                "description": "When true and `isSchemaValidationActive` is on, the parameter\nmust be present and non-empty. Absent means optional.",
+                "examples": [
+                  true
+                ]
+              }
+            }
+          }
+        },
+        "schemaMode": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "json"
+          ],
+          "description": "Editor tab that last saved `bodySchema`. Set to `json` when creating or updating the API\nfrom Postman or an agent. When set, the save validates `bodySchema` as an OpenAPI 3.0.3\nSchema Object with `type: object` at the root and fails with 422 `invalid_body_schema`\n(\"Invalid builder.request.bodySchema - /type must be string\"), `unsupported_schema_keyword`\n(\"builder.request.bodySchema: keyword 'patternProperties' is not supported in API body\nschemas.\"), or `invalid_body_schema_root_type` (\"builder.request.bodySchema must have type\nobject at the root.\"). It does not turn call-time validation on — that is\n`isSchemaValidationActive`. Omit it to keep a legacy `bodySchema` unvalidated.",
+          "examples": [
+            "json"
+          ],
+          "markdownEnumDescriptions": [
+            "Last edited on the Manual tab.",
+            "Last edited on the Schema tab. Set this when creating the API from Postman or an agent."
+          ]
+        },
+        "bodySchema": {
+          "type": "object",
+          "description": "Request body schema as an OpenAPI 3.0.3 Schema Object.\nOmit when the endpoint has no body.",
+          "additionalProperties": true,
+          "examples": [
+            {
+              "type": "object",
+              "required": [
+                "orderId",
+                "lines"
+              ],
+              "properties": {
+                "orderId": {
+                  "type": "string",
+                  "description": "Publisher order id.",
+                  "pattern": "^ORD-[0-9]{6}$",
+                  "minLength": 10
+                },
+                "qty": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "exclusiveMinimum": true
+                },
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "web"
+                  ]
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "sku"
+                    ],
+                    "properties": {
+                      "sku": {
+                        "type": "string",
+                        "minLength": 1
                       }
                     }
                   }
                 }
               }
-            },
-            "required": ["branches"]
-          }
+            }
+          ]
         },
-        "responseRouter": {
+        "mockRequest": {
           "type": "object",
-          "description": "Final routing step that selects which response configuration to return. Must have id: apiRouter.",
+          "description": "Sample request saved with the API for testing. `POST /v1/apis/{_id}/test/run` uses it\nwhen that call sends no `mockRequest`. A test run still makes outside calls: a\nlookup with no saved `mockOutput` calls its source live, and the run saves that response\nas the lookup's `mockOutput`, which later test runs answer from.",
           "properties": {
-            "id": {
-              "type": "string",
-              "enum": ["apiRouter"]
-            },
-            "routeRecordsUsing": {
-              "type": "string",
-              "enum": ["input_filters", "script"]
-            },
-            "script": {
+            "body": {
               "type": "object",
+              "description": "Sample request body"
+            },
+            "headers": {
+              "type": "object",
+              "description": "Sample headers"
+            },
+            "pathParams": {
+              "type": "object",
+              "description": "Sample path parameters"
+            },
+            "queryParams": {
+              "type": "object",
+              "description": "Sample query parameters"
+            }
+          },
+          "additionalProperties": false
+        },
+        "transform": {
+          "description": "Optional transformation applied to the incoming request before processing. It takes the\nsame forms as an export's `transform`: Transformation 2.0 rules, legacy version 1 `rules`,\nor a `script`. In a test run the body is the only part of the request the rules see (under\n`record` when `inputContext` is `envelope`); `pathParams`, `queryParams` and headers are\nnot passed to them.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/building-apis_common-schemas_transform.Transform"
+            }
+          ]
+        }
+      },
+      "required": [
+        "relativeURI",
+        "method"
+      ]
+    },
+    "building-apis_common-schemas_transform.Transform": {
+      "type": "object",
+      "description": "Configuration for transforming data during processing operations. This object enables\nreshaping of records.\n\n**Transformation capabilities**\n\nCeligo's transformation engine offers powerful features for data manipulation:\n- Precise field mapping with JSONPath expressions\n- Support for any level of nested arrays\n- Formula-based field value generation\n- Dynamic references to flow and integration settings\n\n**Implementation approaches**\n\nThere are two distinct transformation mechanisms available:\n\n**Rule-Based Transformation (`type: \"expression\"`)**\n- **Best For**: Most transformation scenarios from simple to complex\n- **Capabilities**: Field mapping, formula calculations, lookups, nested data handling\n- **Advantages**: Visual configuration, no coding required, intuitive interface\n- **Configuration**: Define rules in the `expression` object\n- **Use When**: You have clear mapping requirements or need to reshape data structure\n\n**Script-Based Transformation (`type: \"script\"`)**\n- **Best For**: Extremely complex logic or proprietary algorithms\n- **Capabilities**: Full programmatic control, custom processing, complex business rules\n- **Advantages**: Maximum flexibility, can implement any transformation logic\n- **Configuration**: Reference a script in the `script` object\n- **Use When**: Visual transformation tools aren't sufficient for your use case\n",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Determines which transformation mechanism to use. This choice affects which properties\nmust be configured and how transformation logic is implemented.\n\n**Available types**\n\n**Rule-Based Transformation (`\"expression\"`)**\n- **Required Config**: The `expression` object with mapping definitions\n- **Behavior**: Applies declarative rules to reshape data\n- **Best For**: Most transformation scenarios from simple to complex\n- **Advantages**: Visual configuration, no coding required\n\n**Script-Based Transformation (`\"script\"`)**\n- **Required Config**: The `script` object with _scriptId and function\n- **Behavior**: Executes custom JavaScript to transform data\n- **Best For**: Extremely complex logic or proprietary algorithms\n- **Advantages**: Maximum flexibility, can implement any logic\n\n**Implementation guidance**\n\n1. For standard data transformations, use `\"expression\"`\n2. For complex logic or specialized processing, use `\"script\"`\n3. When selecting a type, you must configure the corresponding object:\n    - `type: \"expression\"` requires the `expression` object\n    - `type: \"script\"` requires the `script` object\n",
+          "enum": [
+            "expression",
+            "script"
+          ],
+          "examples": [
+            "expression",
+            "script"
+          ],
+          "markdownEnumDescriptions": [
+            "Rule-based transformation using declarative mapping definitions.",
+            "Script-based transformation using custom JavaScript logic."
+          ]
+        },
+        "expression": {
+          "type": "object",
+          "description": "Configuration for declarative rule-based transformations. This object enables reshaping data\nwithout requiring custom code.\n\n**Usage context**\n\nThis object is REQUIRED when `transform.type` is set to \"expression\" and should not be\nconfigured otherwise. It provides a standardized way to define transformation rules that\ncan map, modify, and generate data elements.\n\n**Implementation guidance**\n\nThe expression system uses a rule-based approach where:\n- Field mappings define how input data is transformed to target fields\n- Formulas can be used to calculate or generate new values\n- Lookups can enrich data by fetching related information\n- Mode determines how records are processed (create new or modify existing)\n",
+          "properties": {
+            "version": {
+              "type": "string",
+              "description": "Version of the expression format. Determines which rules\nproperty contains the transformation logic.\n",
+              "enum": [
+                "1",
+                "2"
+              ],
+              "examples": [
+                "1",
+                "2"
+              ],
+              "markdownEnumDescriptions": [
+                "Legacy format. Rules are in the `rules` array (array of arrays of extract/generate objects).",
+                "Current format. Rules are in the `rulesTwoDotZero` object with mode, mappings, and lookups."
+              ]
+            },
+            "rules": {
+              "type": "array",
+              "description": "Transformation rules for version 1 expressions. An array of\nrule groups; each group is an array of field-mapping objects.\nMost transforms have a single group. Present when `version`\nis `\"1\"`. The output record contains ONLY the generated\nfields — every unmapped field is dropped (v1 has no\nequivalent of Transform 2.0's `modify` mode), and the\nrecord's trace key does not survive the rebuild.\n",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "extract": {
+                      "type": "string",
+                      "description": "Source field path to read from. Supports multiple\nsyntaxes: bare field names (`id`), dot notation\n(`fulfillment.shipment_id`), slash-prefixed paths\nfor XML (`/FeedProcessingStatus`), wildcards (`*.id`,\n`*.[Internal ID]`), and array indexing (`SDF[0]`).\n"
+                    },
+                    "generate": {
+                      "type": "string",
+                      "description": "Target field name to write to. Typically a bare name\n(`id`) or dot path (`SDF.Filter.ID`).\n"
+                    },
+                    "key": {
+                      "type": "string",
+                      "description": "Auto-generated identifier for this rule, used by the\nUI to track individual rules for editing and reordering.\n"
+                    }
+                  },
+                  "required": [
+                    "extract",
+                    "generate"
+                  ]
+                }
+              }
+            },
+            "rulesTwoDotZero": {
+              "type": "object",
+              "description": "Configuration for version 2 transformation rules. This object contains the core logic\nfor how data is mapped, enriched, and transformed.\n\n**Capabilities**\n\nTransformation 2.0 provides:\n- Precise field mapping with JSONPath expressions\n- Support for deeply nested data structures\n- Formula-based field generation\n- Dynamic lookups for data enrichment\n- Multiple operating modes to fit different scenarios\n",
               "properties": {
-                "_scriptId": {
+                "mode": {
                   "type": "string",
-                  "format": "objectId",
-                  "x-celigo-refModel": "scripts"
+                  "description": "Transformation mode that determines how records are handled during processing.\n\n**Available modes**\n\n**Create Mode (`\"create\"`)**\n- **Behavior**: Builds entirely new output records from inputs\n- **Use When**: Output structure differs significantly from input\n- **Advantage**: Clean slate approach, no field inheritance\n\n**Modify Mode (`\"modify\"`)**\n- **Behavior**: Makes targeted edits to existing records\n- **Use When**: Output structure should remain similar to input\n- **Advantage**: Preserves unmapped fields from the original record\n",
+                  "enum": [
+                    "create",
+                    "modify"
+                  ],
+                  "examples": [
+                    "create",
+                    "modify"
+                  ],
+                  "markdownEnumDescriptions": [
+                    "Builds entirely new output records from inputs, ignoring unmapped fields.",
+                    "Makes targeted edits to existing records, preserving unmapped fields."
+                  ]
                 },
-                "function": {
-                  "type": "string"
+                "mappings": {
+                  "$ref": "#/definitions/building-apis_common-schemas_mappings.Mappings"
+                },
+                "lookups": {
+                  "allOf": [
+                    {
+                      "description": "Shared lookup tables used across all mappings defined in the transformation rules.\n\n**Purpose**\n\nLookups provide centralized value translation that can be referenced from any mapping\nin your transformation configuration. They enable consistent translation of codes, IDs,\nand values between systems without duplicating translation logic.\n\n**Usage in transformations**\n\nLookups are particularly valuable in transformations for:\n\n- **Data Normalization**: Standardizing values from diverse source systems\n- **Code Translation**: Converting between different coding systems (e.g., status codes)\n- **Field Enrichment**: Adding descriptive values based on ID or code lookups\n- **Cross-Reference Resolution**: Mapping identifiers between integrated systems\n\n**Implementation**\n\nLookups are defined once in this array and referenced by name in mappings:\n\n```json\n\"lookups\": [\n  {\n    \"name\": \"statusMapping\",\n    \"map\": {\n      \"A\": \"Active\",\n      \"I\": \"Inactive\",\n      \"P\": \"Pending\"\n    },\n    \"default\": \"Unknown Status\"\n  }\n]\n```\n\nThen referenced in mappings using the lookupName property:\n\n```json\n{\n  \"generate\": \"status\",\n  \"dataType\": \"string\",\n  \"extract\": \"$.statusCode\",\n  \"lookupName\": \"statusMapping\"\n}\n```\n\nThe system automatically applies the lookup during transformation processing.\n\nFor complete details on lookup properties and behavior, see the Lookups schema.\n"
+                    },
+                    {
+                      "$ref": "#/definitions/building-apis_common-schemas_lookups.Lookups"
+                    }
+                  ]
+                },
+                "inputContext": {
+                  "type": "string",
+                  "enum": [
+                    "record",
+                    "envelope"
+                  ],
+                  "description": "Controls the JSON shape the transformTwoDotZero processor\nevaluates `mappings[].extract` JSONPath values against at\nflow runtime. Applies only to Transform 2.0 (v2,\n`rulesTwoDotZero`); v1 transforms (the `rules` array on\n`transform.expression.rules`) and script-mode transforms\nignore this field.\n",
+                  "examples": [
+                    "record",
+                    "envelope"
+                  ],
+                  "markdownEnumDescriptions": [
+                    "The transform processor evaluates `mappings[].extract` JSONPath against the flat record itself (`$.field`, no `record.` segment; a grouped record is the array of rows, `$[0].field`) — the default when absent.",
+                    "The transform processor evaluates JSONPath against the wrapped runtime envelope `{record, job, testMode, settings, headers, queryParams}` (file-provider steps also carry `fileMeta`) — record fields need the `record.` segment (`$.record.field`), and a grouped record sits under `rows` instead (`$.rows[0].field`), while `headers` and `queryParams` sit beside `record` (`$.headers['X-Id']`, `$.queryParams.src`)."
+                  ]
                 }
               }
             }
           }
         },
-        "responses": {
+        "rules": {
           "type": "array",
-          "description": "Response configurations. Must include exactly one success and one fail response.",
+          "readOnly": true,
+          "description": "The platform's copy of `expression.rules`, written beside `expression` in every response\nof a rule-based transform (version 1 and 2 alike) for integrations built before the\n`expression` block existed. A save rebuilds it from `expression.rules`, so a value sent\nhere beside an `expression` block changes nothing: set `expression.rules`.",
+          "items": {}
+        },
+        "version": {
+          "type": "string",
+          "readOnly": true,
+          "description": "The platform's copy of `expression.version`, written beside `expression` in every response\nof a rule-based transform. Set `expression.version`."
+        },
+        "script": {
+          "type": "object",
+          "description": "Configuration for programmable script-based transformations. This object enables complex, custom\ntransformation logic beyond what expression-based transformations can provide.\n\n**Usage context**\n\nThis object is REQUIRED when `transform.type` is set to \"script\" and should not be configured\notherwise. It provides a way to execute custom JavaScript code to transform data according to\nspecialized business rules or complex algorithms.\n\n**Implementation approach**\n\nScript-based transformation works by:\n1. Executing the specified function from the referenced script\n2. Passing input data to the function\n3. Using the function's return value as the transformed output\n\n**Common use cases**\n\nScript transformation is ideal for:\n- Complex business logic that can't be expressed through mappings\n- Algorithmic transformations requiring computation\n- Dynamic transformations based on external factors\n- Legacy system data format compatibility\n- Multi-stage processing with intermediate steps\n\nOnly use script-based transformation when expression-based transformation is insufficient.\nScript transformation requires maintaining custom code, which adds complexity to the integration.\n",
+          "properties": {
+            "_scriptId": {
+              "type": "string",
+              "description": "Reference to a predefined script resource containing the transformation logic.\n\nThe referenced script should contain the function specified in the\n'function' property. It must be a script in this account: any other id fails the save\nwith 422 (\"Only a script owned by the user or a script shared by the Integration App can\nbe used at transform.script._scriptId.\").\n",
+              "format": "objectId",
+              "examples": [
+                "60a2c4e6f321d800129a1a3c",
+                "5f8d43a1b9e5a80011a35f2c"
+              ]
+            },
+            "function": {
+              "type": "string",
+              "description": "Name of the function within the script to execute for transformation. This function\nmust exist in the script referenced by _scriptId.\n",
+              "examples": [
+                "transformData",
+                "convertRecord",
+                "applyMapping"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "building-apis_common-schemas_mappings.Mappings": {
+      "type": "array",
+      "description": "Array of field mapping configurations for transforming data from one format into another.\n\n**Guidance**\n\nThis schema is designed around RECURSION as its core architectural principle. Understanding this recursive\nnature is essential for building effective mappings:\n\n1. The schema is self-referential by design - a mapping can contain nested mappings of the same structure\n2. Complex data structures (nested objects and arrays of objects, to any depth) are ALL\n   handled through this recursive pattern; an array of arrays is not (build one in a script hook)\n3. Each mapping handles one level of the data structure; deeper levels are handled by nested mappings\n\nWhen generating mappings programmatically:\n- For simple fields (string, number, boolean): Create single mapping objects\n- For objects: Create a parent mapping with nested 'mappings' array containing child field mappings\n- For arrays: Use 'buildArrayHelper' with extract paths defining array inputs and\n  recursive 'mappings' to define object structures\n\nThe system will process these nested structures recursively during runtime, ensuring proper construction\nof complex hierarchical data while maintaining excellent performance.\n\nOn save, a leaf row with neither a source (`extract`, `hardCodedValue`, `lookupName`) nor a\ndestination (`generate`) is dropped silently, at every nesting level, and so is an object or\nobject-array row left with no source, no destination and no remaining child `mappings` or\n`buildArrayHelper` entries; a row with only one of the two, and a source-less, destination-less\nwrapper that still has children, are kept.\n\nThe shape of the array is the mapper's **JSON structure**. Named top-level items produce an object\nrecord (`record { }`). Exactly one top-level item with `dataType: objectarray` and no `generate` is\nthe `rows [ ]` structure: the mapped record is an array — usually one element per element of the\nsource array that root's `buildArrayHelper` iterates — Handlebars templates such as `http.body`\nbind it as `rows` instead of `record`, and the mapping editor shows that row's destination disabled.\n",
+      "items": {
+        "type": "object",
+        "properties": {
+          "generate": {
+            "type": "string",
+            "description": "**Purpose**\nDefines the target field name in the output object/record.\n\n**Guidance**\nThis is the PRIMARY FIELD that identifies the output property being created:\n\n- For regular fields: Set to the exact property name (e.g., \"firstName\", \"price\", \"isActive\")\n- For object fields: Set to the object property name, then add child mappings in the 'mappings' array\n- For array fields: Set to the array property name, then configure 'buildArrayHelper'\n- One structural blank: the single top-level `objectarray` item of a `rows [ ]` mapping (the\n  array output structure — see the array's description). A child-bearing wrapper and a source-only row that\n  already exist in a saved document also stay unnamed when the tree is re-sent — filling in a\n  name changes the output; it does not complete the row\n\nIMPORTANT: Do NOT use dot notation (e.g., \"customer.firstName\") in this field. Instead, create proper\nhierarchical structure with nested mappings:\n```json\n{\n  \"generate\": \"customer\",\n  \"dataType\": \"object\",\n  \"status\": \"Active\",\n  \"mappings\": [\n    {\"generate\": \"firstName\", \"dataType\": \"string\", \"extract\": \"$.name.first\", \"status\": \"Active\"}\n  ]\n}\n```\n\nWhen parsing existing mappings, an empty `generate` on a row inside an `arrayarray` row's\n`buildArrayHelper` entry is that row's inner array (`arrayarray` fails at run time; see\n`dataType`); other unnamed rows are the wrappers and source-only rows described above; an\nempty `generate` on the ONLY top-level item, with `dataType: objectarray`, is the `rows [ ]` JSON\nstructure — array output, bound as `rows` in templates — and is intentional, not a missing name.\n",
+            "examples": [
+              "name",
+              "address",
+              "items"
+            ]
+          },
+          "dataType": {
+            "type": "string",
+            "description": "**Purpose**\nExplicitly declares the data type of the output field, controlling how data is processed and structured.\n\n**Guidance**\nThis is a REQUIRED field that fundamentally determines mapping behavior:\n\n**Simple Types (direct value mapping)**\n- `string`: Text values, converts other types to string representation\n- `number`: Numeric values. Converts a numeric string (`\"24\"` → `24`,\n  `\"007\"` → `7`) and leaves the field out for an empty string; a value\n  holding letters or a thousands separator (`\"1,250.00\"`) fails the\n  record with `non_parsable_string` (`<generate>: String contains alpha\n  characters`)\n- `boolean`: True/false values, converts truthy/falsy values\n\nDates are represented as strings — use `string` for date fields and\ndrive the parsing/formatting through the `extractDateFormat` /\n`generateDateFormat` / `extractDateTimezone` / `generateDateTimezone`\nfields. There is no separate `date` enum value, so a **Date** choice\nin the Mapper 2.0 or Transformation 2.0 editor has no stored form of\nits own: the editors store such a field as `string`, and those four\nfields are all that marks a date in a stored row. A `string` row\nthat holds none of them is stored exactly as an ordinary string\nfield, at any depth: nothing in it records that Date was chosen.\nThe editors show a stored `string` row as Date when it holds any\none of the four and as String when it holds none, whether the row\nis top-level, inside an object, or inside the list of a `rows [ ]`\nmapping (verified on an HTTP import's and a database import's\nmappings and on an export's transformation; in Transformation 2.0\na top-level rule that holds only `extractDateFormat` or only\n`generateDateTimezone` was not opened). So a field set to Date\nwith a destination (output) date format is stored with\n`generateDateFormat` and reads Date when the editor is reopened;\nset to Date with no date format, it is stored as a plain `string`\nrow and reads String (a save not made on a nested Transformation\n2.0 rule).\n\n**Complex Types (require additional configuration)**\n- `object`: Creates a nested object from child mappings in the 'mappings' array, or\n  copies a whole object with `extract` (one or the other, not both)\n\n**Array Types**\n- `stringarray`: Array of strings\n- `numberarray`: Array of numbers\n- `booleanarray`: Array of booleans\n- `objectarray`: Array of objects (most common array type)\n\n`arrayarray` is not a type the mapper recognizes: a save accepts it, but every record\nthen fails with `Destination datatype is a required field.` Build an array of arrays\nin a script hook instead.\n\nArray dataTypes are populated two ways: construct or iterate through\n`buildArrayHelper` entries, or set a constant with `hardCodedValue`. The\nrow's own `extract` is never read on an array type: a primitive-array row\nthat has only an `extract` (JSONPath, Handlebars or a literal) yields\nnothing, with no error, and an `objectarray` row without `buildArrayHelper`\nor `hardCodedValue` is refused with 422 (\"buildArrayHelper\" or\n\"hardCodedValue\" must be present for object array datatype.). To copy a\nsource array's items through unchanged, use one entry that iterates it\n(`buildArrayHelper: [{\"extract\": \"$.items[*]\"}]`); the entry's `extract`\nsays what an empty source array then becomes.\n\nIMPORTANT: The dataType controls which additional fields are relevant:\n- For date-like string fields: extractDateFormat, generateDateFormat, etc. become relevant\n- For object types: 'mappings' array becomes relevant\n- For array types: `buildArrayHelper` or `hardCodedValue` (see above)\n\nWhen analyzing existing mappings or generating new ones, always check dataType first\nto understand what additional fields should be present.\n",
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "object",
+              "stringarray",
+              "numberarray",
+              "booleanarray",
+              "objectarray",
+              "arrayarray"
+            ],
+            "examples": [
+              "string",
+              "number",
+              "object",
+              "objectarray"
+            ],
+            "markdownEnumDescriptions": [
+              "Text values; converts other types to their string representation.",
+              "Numeric values; converts numeric strings, and fails the record (`non_parsable_string`) on letters or a thousands separator.",
+              "True/false values; converts truthy/falsy values.",
+              "Nested object built from child `mappings`, or copied whole with `extract` (not both).",
+              "Array of string values.",
+              "Array of numeric values.",
+              "Array of boolean values.",
+              "Array of objects, the most common array type.",
+              "Deprecated: not a type the mapper recognizes; a row that uses it fails"
+            ]
+          },
+          "extract": {
+            "type": "string",
+            "description": "**Purpose**\nDefines how to retrieve data from the input record to populate the output field.\n\n**Guidance**\nThis field supports THREE DISTINCT PATTERNS that are easily distinguished:\n\n**1. json Path Syntax**\n- MUST start with '$' — the record root. An object record is addressed as\n  '$.field'; a grouped (array) record as '$[0].field' / '$[*].field'\n- Used for precisely targeting data in structured JSON objects\n- Examples: '$.customer.firstName', '$.items[0].price', '$.addresses[*].street',\n  '$[*].Tax' (every row of a grouped record)\n- Wildcards like [*] extract multiple values/objects\n- A key that contains a dot needs bracket notation: `$['P.O. Number']` (or\n  `$[\"P.O. Number\"]`, `$.[P.O. Number]`). `$.P.O. Number` is read as a nested\n  path: it maps nothing and the record still succeeds. Spaces, hyphens and `#`\n  need no brackets (`$.Ship To Name`, `$.Tracking #`)\n- Filter expressions such as `$.items[?(@.active)]` fail the record with\n  \"Eval [?(expr)] prevented in JSONPath expression.\"\n\n```json\n\"extract\": \"$.customer.addresses[*]\"  // Extracts all addresses\n```\n\n**2. Handlebars Template Syntax**\n- Contains '{{' and '}}' pattern\n- Evaluated by the AFE 2.0 handlebars template engine\n- Can include logic, formatting, and computation\n- Access input record fields with {{{record.fieldName}}} notation; a grouped\n  (array) record binds as `rows` instead — {{{rows.0.fieldName}}} / {{#each rows}}.\n  On an import that is one-to-many over a path (`pathToMany`) whose child is an\n  array of rows, read a row by its index key (`0.fieldName` in place of\n  `rows.0.fieldName`): that import's mapping editor does not save a mapping that\n  holds a Handlebars source reading a `rows.` path (see `oneToMany`; verified on an\n  HTTP import, not watched on a lookup's or an AI agent's mappings)\n- Write a substitution that outputs a value with triple braces. Double braces\n  HTML-escape what they output — a field and a helper's result alike: `O'Brien`\n  is written as `O&#x27;Brien` and `A&B` as `A&amp;B`. Block tags (`{{#if}}`,\n  `{{else}}`, `{{/if}}`) keep double braces\n- Examples: \"{{{record.firstName}}} {{{record.lastName}}}\", \"{{#if record.isActive}}Active{{else}}Inactive{{/if}}\"\n- Valid on scalars and on `object` rows, where the rendered output must\n  parse into an object. On an array row the template goes in a\n  `buildArrayHelper` entry instead: on an `objectarray` row's own\n  `extract` it is refused with 422 (\"buildArrayHelper\" or \"hardCodedValue\"\n  must be present for object array datatype.), and on a primitive-array\n  row's own `extract` it yields nothing (the field is left out) without an\n  error\n\n```json\n\"extract\": \"{{{record.price}}} {{{record.currency}}}\"  // Combines two fields\n```\n\n**3. Hard-Coded Value (literal string)**\n- Does NOT start with '$' and does NOT contain handlebars '{{' syntax\n- The text itself is the row's value; nothing is read from the input record\n- A source field's name is no exception: on a `string` row, `companyname`\n  (or `record.companyname`) writes that text, not the field's value, and\n  the record succeeds. `$.companyname` reads the field\n- Examples: \"Active\", \"USD\", \"Completed\", \"true\"\n\n```json\n\"extract\": \"primary\"  // Sets field value to the literal string \"primary\"\n\"extract\": \"N/A\"      // Sets field value to the literal string \"N/A\"\n```\n\nUse this pattern when a field needs a static value that doesn't come from\nthe input record or require computation.\n\n**Important implementation details**\n\n- JSON path patterns ALWAYS execute from the TOP-LEVEL root of the input record\n- The system maintains this context even in deeply nested mappings\n- For object mappings without child mappings, extract should return a complete object\n- An `object` row takes `extract` (to copy a whole object) or child `mappings`, not\n  both: a row with both fails with 422 (`\"extract\" should not be present if\n  \"mappings\" field is present`). A `buildArrayHelper` entry is different: there\n  `extract` and `mappings` work together.\n- The root is the record as it arrives: an object record roots at `$.field`; a\n  grouped record (an array of rows — grouped exports, file key columns, NetSuite\n  grouped saved searches) roots at the array, so its rows are addressed as\n  `$[0].field` (one row) or `$[*].field` (every row). A root that contradicts the\n  record's shape resolves to nothing without an error.\n\nFor most simple field-to-field mappings, prefer JSON path syntax for its clarity and performance.\nFor hard-coded values, simply use the literal string as the extract value.\n",
+            "examples": [
+              "$.fullName",
+              "{{{record.fullName}}}",
+              "primary",
+              "$.lineItems[*].unitPrice"
+            ]
+          },
+          "extractDateFormat": {
+            "type": "string",
+            "description": "Specifies the format pattern of the input date string to ensure proper parsing.\n\nUsed on string-typed mappings whose `extract` yields a date. Uses\nMoment.js-compatible formatting tokens to describe how the incoming date\nstring is structured.\n",
+            "examples": [
+              "YYYY-MM-DD",
+              "MM/DD/YYYY",
+              "DD-MMM-YYYY HH:mm:ss"
+            ]
+          },
+          "extractDateTimezone": {
+            "type": "string",
+            "description": "Specifies the timezone of the input date string using Olson/IANA timezone identifiers.\n\nUsed on string-typed mappings whose `extract` yields a date; tells the system\nhow to interpret timestamp values from the input system.\n",
+            "examples": [
+              "UTC",
+              "America/New_York",
+              "Europe/London"
+            ]
+          },
+          "generateDateFormat": {
+            "type": "string",
+            "description": "Specifies the output format pattern when generating a date string or converting\nfrom a Date type to String type.\n\nUses Moment.js-compatible formatting tokens to define the structure of the resulting\ndate string.\n",
+            "examples": [
+              "YYYY-MM-DD",
+              "MM/DD/YYYY",
+              "DD-MMM-YYYY HH:mm:ss"
+            ]
+          },
+          "generateDateTimezone": {
+            "type": "string",
+            "description": "Specifies the timezone to apply when generating or converting timestamp values\nusing Olson/IANA timezone identifiers.\n\nControls timezone conversion when producing date output.\n",
+            "examples": [
+              "UTC",
+              "America/New_York",
+              "Europe/London"
+            ]
+          },
+          "default": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Specifies a fallback value to use when extract returns empty/null or when conditional\nlogic fails and no other mapping supplies a value.\n\nExplicit JSON `null` is itself a valid fallback: the destination field is written as\nJSON null when the extract yields nothing (the Mapper UI's \"Use null as default value\"\naction). Outside the database and csv / xlsx file imports described below, omitting the\nkey means no fallback — the field is left out of the output when the extract is missing\nor an empty string (the UI's \"Do nothing\" action), while a null source is still written\nas null unless `conditional.when` is `extract_not_empty`. Failing the record instead is\n`conditional.when: fail_record_when_empty`, which excludes a default.\n\nOn database imports (rdbms, jdbc) and csv / xlsx file imports (such as ftp, or an HTTP\nimport with a file-provider assistant or `http.type: file`; an HTTP import that sends\nrecords is not one), the save stores an omitted key as `null` on every row that has no\n`hardCodedValue`, no `lookupName` and no `extract_not_empty` / `fail_record_when_empty`\nconditional — the same default the Mapper UI preselects for those imports. The rule runs\nwhen the document is saved, on create and on update, so \"Do nothing\" on those imports is\n`conditional.when: extract_not_empty`, not an omitted key.\n",
+            "examples": [
+              "N/A",
+              "0",
+              "false"
+            ]
+          },
+          "lookupName": {
+            "type": "string",
+            "description": "**Purpose**\nReferences a lookup table for transforming values during the mapping process.\n\n**Usage**\n\nThe lookupName refers to a named lookup defined in the lookups array of the same resource.\nOn an HTTP import that is `http.lookups`: a `lookups` array sent only at the top level\nis dropped on save. On an import, a name that matches no lookup fails every record\nwith \"Unable to find lookup in mapping configs - <name>\", and a key the lookup\ndoesn't hold follows the lookup's `allowFailures`: false fails the record; true, or\nthe field left out, lets the record succeed with the lookup's `default`, or without\nthe mapped field when there is none. A row inside an array the mapping builds (a\nchild of a `buildArrayHelper` entry) names a lookup the same way: on an HTTP import\na static (`map`) lookup, a dynamic request lookup or a cached lookup\n(`_lookupCacheId`) resolves once for each element of the array, so each element\ngets the value looked up for its own key.\n\n```json\n{\n  \"generate\": \"countryName\",\n  \"dataType\": \"string\",\n  \"extract\": \"$.countryCode\",\n  \"lookupName\": \"countryCodeToName\"\n}\n```\n\nDuring processing, the system:\n1. Extracts the value from the input record (e.g., \"US\")\n2. Finds the lookup table with the specified name\n3. Uses the extracted value as a key in the lookup\n4. Returns the corresponding value (e.g., \"United States\")\n\n**Benefits**\n\n- **Standardization**: Ensures consistent value translation across mappings\n- **Centralization**: Define translations once and reference them in multiple places\n- **Maintainability**: Update all mappings by changing the lookup definition\n- **Readability**: Makes mappings more descriptive and self-documenting\n\nThe specific lookup capabilities depend on the context where mappings are used.\n",
+            "examples": [
+              "countryCodeToName",
+              "statusMapping",
+              "departmentCodes"
+            ]
+          },
+          "hardCodedValue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Constant written to the destination instead of an extracted value. On a primitive\narray (`stringarray`, `numberarray`, `booleanarray`) the string is split on commas,\nverbatim and untrimmed, into elements of the array's type (`\"A,B\"` gives `[\"A\", \"B\"]`).\nOn an `object` it must be a JSON object string and on an `objectarray` a JSON array\nstring (an object string becomes one element); the save parses it and refuses non-JSON\nor the wrong shape with 422, and an array row with a constant needs no `buildArrayHelper`.\nJSON `null` writes the destination field as null; it is what the mapper saves for its\nhard-coded \"Use null as default value\" choice.\n",
+            "examples": [
+              "USD",
+              "A,B",
+              "[{\"code\": \"A\"}, {\"code\": \"B\"}]"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional free-text annotation that appears in the Mapper sidebar to provide context about\nthe mapping's purpose for collaboration and documentation.\n\nHas no functional impact on the mapping behavior.\n",
+            "examples": [
+              "Maps customer name",
+              "Converts price to target currency",
+              "Formats date for target system"
+            ]
+          },
+          "sourceDataType": {
+            "type": "string",
+            "description": "Declares the JSON type of the value produced by `extract`, before any\nconversion to `dataType`. Same enum as `dataType`. Set on leaf mappings\nonly — parent mappings (with child `mappings` or `buildArrayHelper`)\nhave no extracted value of their own; the children carry their own\n`sourceDataType`.\n\nFor date fields use `string` (JSON represents dates as strings); the\nparsing/formatting lives in `extractDateFormat` / `generateDateFormat` /\n`extractDateTimezone` / `generateDateTimezone`.\n",
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "object",
+              "stringarray",
+              "numberarray",
+              "booleanarray",
+              "objectarray",
+              "arrayarray"
+            ],
+            "examples": [
+              "string",
+              "number",
+              "boolean",
+              "object"
+            ],
+            "markdownEnumDescriptions": [
+              "Source value is a text string.",
+              "Source value is numeric.",
+              "Source value is true or false.",
+              "Source value is a JSON object.",
+              "Source value is an array of strings.",
+              "Source value is an array of numbers.",
+              "Source value is an array of booleans.",
+              "Source value is an array of objects.",
+              "Source value is an array of arrays."
+            ]
+          },
+          "mappings": {
+            "type": "array",
+            "description": "**Purpose**\nEnables recursive definition of nested object structures through child mapping objects.\n\n**Guidance**\nThis is the KEY FIELD that implements the recursive pattern at the core of this schema:\n\n**When to Use**\n- REQUIRED when dataType = \"object\" (unless you are copying an entire object from the input record)\n- REQUIRED in buildArrayHelper.mappings when defining complex object array elements\n- NEVER used with simple types (string, number, boolean)\n\n**Behavior**\n- Each mapping in this array becomes a property of the parent object\n- The full Mappings schema is repeated recursively at each level\n- Can be nested to any depth for complex hierarchical structures\n\n**Context Handling**\n- Each level of nesting changes the mapping CONTEXT for 'generate'\n- The extraction CONTEXT always remains the original input record\n- This means child mappings can pull data from anywhere in the input record\n\n**Common Patterns**\n\n**Nested Objects**\n```json\n{\n  \"generate\": \"customer\",\n  \"dataType\": \"object\",\n  \"mappings\": [\n    {\n      \"generate\": \"contact\",\n      \"dataType\": \"object\",\n      \"mappings\": [\n        {\"generate\": \"email\", \"dataType\": \"string\", \"extract\": \"$.customerEmail\"}\n      ]\n    }\n  ]\n}\n```\n\n**Multiple Fields in Object**\n```json\n{\n  \"generate\": \"address\",\n  \"dataType\": \"object\",\n  \"mappings\": [\n    {\"generate\": \"street\", \"dataType\": \"string\", \"extract\": \"$.address.line1\"},\n    {\"generate\": \"city\", \"dataType\": \"string\", \"extract\": \"$.address.city\"},\n    {\"generate\": \"country\", \"dataType\": \"string\", \"extract\": \"$.address.country\"}\n  ]\n}\n```\n\nIMPORTANT: When analyzing or generating mappings, ALWAYS check if parent.dataType = \"object\"\nor if you're inside buildArrayHelper.mappings for objectarray elements. These are the only\nvalid contexts for the mappings array.\n",
+            "items": {
+              "$ref": "#/definitions/building-apis_common-schemas_mappings.Mappings.items"
+            },
+            "examples": [
+              [
+                {
+                  "generate": "firstName",
+                  "extract": "$.name.first",
+                  "dataType": "string",
+                  "status": "Active"
+                },
+                {
+                  "generate": "lastName",
+                  "extract": "$.name.last",
+                  "dataType": "string",
+                  "status": "Active"
+                }
+              ]
+            ]
+          },
+          "buildArrayHelper": {
+            "type": "array",
+            "description": "**Purpose**\nConfigures how to construct arrays in the output record, handling various array types and inputs.\n\n**Guidance**\nThis is the mechanism for building array data types:\n\n**When to Use**\n- REQUIRED when dataType ends with \"array\" (stringarray, objectarray, etc.), unless the\n  row sets `hardCodedValue`: an array row's own `extract` is never read (see `dataType`)\n- Each entry in this array contributes elements to the output array\n- Multiple entries allow combining data from different input arrays\n\n**Array Type Handling**\n\n**For Simple Arrays (stringarray, numberarray, booleanarray)**\n- Only the 'extract' field is used to pull values\n- JSON path with wildcards (e.g., $.items[*].name) returns multiple values;\n  on a grouped (array) record the record itself is the array, so the\n  path roots at it ($[*].name — one value per row)\n- Each result is converted to the appropriate primitive type\n```json\n{\n  \"generate\": \"productNames\",\n  \"dataType\": \"stringarray\",\n  \"buildArrayHelper\": [\n    {\"extract\": \"$.products[*].name\"}\n  ]\n}\n```\n\n**For Object Arrays (objectarray) - three patterns**\n\n1. Extract Only (existing objects):\n```json\n{\n  \"generate\": \"contacts\",\n  \"dataType\": \"objectarray\",\n  \"buildArrayHelper\": [\n    {\"extract\": \"$.account.primaryContacts[*]\"},  // Pull primary contact objects\n    {\"extract\": \"$.account.secondaryContacts[*]\"},  // Pull secondary contact objects\n    {\"extract\": \"$.vendor.contactPersons[*]\"},  // Pull vendor contact objects\n    {\"extract\": \"$.subsidiaries[*].mainContact\"}  // Pull main contact from each subsidiary\n  ]\n}\n```\n\n2. Mappings Only (constructed object):\n```json\n{\n  \"generate\": \"contactInfo\",\n  \"dataType\": \"objectarray\",\n  \"buildArrayHelper\": [\n    {\n      \"mappings\": [  // Creates one object in the array\n        {\"generate\": \"type\", \"dataType\": \"string\", \"extract\": \"primary\"},\n        {\"generate\": \"email\", \"dataType\": \"string\", \"extract\": \"$.primaryEmail\"}\n      ]\n    },\n    {\n      \"mappings\": [  // Creates another object in the array\n        {\"generate\": \"type\", \"dataType\": \"string\", \"extract\": \"secondary\"},\n        {\"generate\": \"email\", \"dataType\": \"string\", \"extract\": \"$.secondaryEmail\"}\n      ]\n    }\n  ]\n}\n```\nEach constructed entry contributes exactly one element, in entry\norder; on an object record, writing the entry with `\"extract\": \"$\"`\nis equivalent to omitting the extract (both anchor the element at\nthe record root). On a grouped (array) record `\"$\"` contributes one\nelement per row of the record instead, each built from the whole\nrecord. A fixed number of static elements is built from that many\nsibling constructed entries.\n\n3. Extract AND Mappings (transform input arrays):\n```json\n{\n  \"generate\": \"lineItems\",\n  \"dataType\": \"objectarray\",\n  \"buildArrayHelper\": [\n    {\n      \"extract\": \"$.order.items[*]\",  // For each item in the array\n      \"mappings\": [  // Transform to this structure using the composite object\n        {\"generate\": \"sku\", \"dataType\": \"string\", \"extract\": \"$.order.items.productId\"},  // Notice: items is singular\n        {\"generate\": \"quantity\", \"dataType\": \"number\", \"extract\": \"$.order.items.qty\"},   // Notice: items is singular\n        {\"generate\": \"orderNumber\", \"dataType\": \"string\", \"extract\": \"$.order.id\"},       // Access parent data\n        {\"generate\": \"customerName\", \"dataType\": \"string\", \"extract\": \"$.customerName\"}   // Access root data\n      ]\n    }\n  ]\n}\n```\n\n**Arrays of Arrays**\n- The mapper has no working type for them: `arrayarray` saves, but every record\n  fails with `Destination datatype is a required field.` Build an array of arrays\n  in a script hook instead.\n\n**Important details**\n\n- When both extract and mappings are provided, the system creates special composite objects\n  that maintain hierarchical context during processing\n- This enables accessing both the current array element AND its parent context\n- An ITERATING entry's extract MUST be a JSON path that iterates an array:\n  '$.items[*]' when the array is a field of an object record, or '$[*]'\n  (objectarray) / '$[*].field' (primitive arrays) when the record itself is a\n  grouped array of rows. Only an entry with no child mappings also works without\n  the '[*]' (see the entry's `extract`). A CONSTRUCTED entry (child mappings building one\n  element from an object record) instead omits extract or sets it to exactly \"$\"; on a\n  grouped (array) record the two differ — an omitted extract builds that element once,\n  \"$\" once per row of the record. Never rewrite \"$\" into an indexed or comma-joined\n  form ('$[0]', '$[0],$[0]'): those render the entire destination array as null\n  without raising a validation error\n- Each array helper entry acts independently, potentially adding multiple elements\n\nThe buildArrayHelper is the most complex part of the mappings system - always analyze the\ndataType first to understand which pattern is appropriate.\n",
+            "items": {
+              "type": "object",
+              "properties": {
+                "extract": {
+                  "type": "string",
+                  "description": "JSON path expression that identifies the input array or values to extract.\n\nFor objectarray with mappings, this defines which input objects to iterate through.\nThe JSON path must return either a single object or an array of objects.\n\nFor a CONSTRUCTED entry (child mappings building exactly one element from\nrecord-root fields and constants), omit this field or set it to exactly \"$\" —\non an object record the two spellings are equivalent. On a grouped (array)\nrecord they are not: with this field omitted the entry builds one element from\nthe whole record, with \"$\" it builds that element once per row of the record.\nIndexed or comma-joined forms ('$[0]', '$[0],$[0]') are not valid at the entry\nlevel: the processor renders the entire destination array as null without\nraising a validation error.\n\nThe system creates special composite objects during processing to maintain\nhierarchical relationships, allowing easy access to both the current array item\nand its parent contexts.\n\nAn entry with child `mappings` keeps the `[*]`: `$.line_items` without it yields\none empty element per item, with no error. Child extracts drop the `[*]` but keep\nthe array's path (`$.line_items.sku`); `$.line_items[*].sku` maps nothing, and an\nelement-relative `$.sku` reads the record root instead of the element.\n\nAn entry with no child `mappings` copies the source array's items as they are,\nwith or without the `[*]`. On an `objectarray` row the two spellings differ for\nan empty source array: `$.line_items[*]` leaves the destination field out of the\noutput, `$.line_items` writes it as `[]`. A primitive-array row leaves the field\nout for an empty source array under either spelling, and so does an entry with\nchild `mappings` that keeps the `[*]`. A source field that is absent leaves the\ndestination field out in each of these cases.\n",
+                  "examples": [
+                    "$.items[*]",
+                    "$.order.lineItems[*]",
+                    "$.parents[*].children[*]",
+                    "$"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "Display label for this source object in the mapper, so the sources of\nan object array can be told apart instead of all showing as `$`.\nHas no effect at runtime; stored only when non-empty.\n",
+                  "examples": [
+                    "Billing address",
+                    "Shipping address"
+                  ]
+                },
+                "sourceDataType": {
+                  "type": "string",
+                  "description": "Declares the JSON type of the input array being iterated, to ensure\nproper type handling during array construction. Same enum as `dataType`.\n",
+                  "enum": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "object",
+                    "stringarray",
+                    "numberarray",
+                    "booleanarray",
+                    "objectarray",
+                    "arrayarray"
+                  ],
+                  "examples": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "object"
+                  ],
+                  "markdownEnumDescriptions": [
+                    "Input array contains string elements.",
+                    "Input array contains numeric elements.",
+                    "Input array contains boolean elements.",
+                    "Input array contains object elements.",
+                    "Input array contains arrays of strings.",
+                    "Input array contains arrays of numbers.",
+                    "Input array contains arrays of booleans.",
+                    "Input array contains arrays of objects.",
+                    "Input array contains arrays of arrays."
+                  ]
+                },
+                "default": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Specifies a fallback value when the extracted array element is empty or\nnot found in the input data.\n\nExplicit JSON `null` is itself a valid fallback (the element is written as\nJSON null); omitting the key means no fallback is applied — except on database\nand csv / xlsx file imports, where the save stores an omitted key as `null` on an\nentry without an `extract_not_empty` / `fail_record_when_empty` conditional, as it\ndoes on leaf rows.\n",
+                  "examples": [
+                    "N/A",
+                    "0",
+                    "false"
+                  ]
+                },
+                "conditional": {
+                  "type": "object",
+                  "description": "Defines conditional rules for including each array element in the result.\n",
+                  "properties": {
+                    "when": {
+                      "type": "string",
+                      "description": "Condition judged on the entry's extract — skip the elements the\nextract does not return, or fail the whole record when the source\narray is missing or empty.\n",
+                      "enum": [
+                        "extract_not_empty",
+                        "fail_record_when_empty"
+                      ],
+                      "examples": [
+                        "extract_not_empty"
+                      ],
+                      "markdownEnumDescriptions": [
+                        "Include an array element only when the extract returns a non-empty value for it",
+                        "Fail the record when the entry's source array is missing or empty"
+                      ]
+                    }
+                  }
+                },
+                "mappings": {
+                  "type": "array",
+                  "description": "Contains recursive mapping definitions for complex array element transformations.\n\n**Composite object mechanism**\n\nWhen both 'extract' and 'mappings' are used together, the system implements a sophisticated\n\"composite object\" approach that is crucial for AI agents to understand:\n\n1. The system starts with the complete input record\n\n2. For each array element matched by the extract path, it creates a modified version of\n   the input record where:\n   - Array paths in the extract JSON path are REPLACED with single objects\n   - Each array ([]) in the path is converted to a single object ({})\n   - This preserves the hierarchical relationship between nested arrays\n\n**Example**\n\nGiven an input record:\n```json\n{\n  \"customer\": {\n    \"name\": \"John Doe\",\n    \"orders\": [\n      {\n        \"id\": \"O-001\",\n        \"items\": [\n          {\"sku\": \"ABC\", \"qty\": 2},\n          {\"sku\": \"XYZ\", \"qty\": 1}\n        ]\n      },\n      {\n        \"id\": \"O-002\",\n        \"items\": [\n          {\"sku\": \"DEF\", \"qty\": 3}\n        ]\n      }\n    ]\n  }\n}\n```\n\nWith extract path: `$.customer.orders[*].items[*]`\n\nFor each item, the system creates a composite object like:\n```json\n{\n  \"customer\": {\n    \"name\": \"John Doe\",\n    \"orders\": {  // Note: Array replaced with single object\n      \"id\": \"O-001\",\n      \"items\": {  // Note: Array replaced with single object\n        \"sku\": \"ABC\",\n        \"qty\": 2\n      }\n    }\n  }\n}\n```\n\nThen in your mappings, you can access:\n- The current item: `$.customer.orders.items.sku`\n- The parent order: `$.customer.orders.id`\n- Top-level data: `$.customer.name`\n\nThis approach allows for precise mapping from deeply nested structures while maintaining\naccess to all contextual parent data, without requiring complex array index management.\n\n**Implementation guidance**\n\nWhen implementing the composite object mechanism:\n\n1. Analyze the extract path to identify all array patterns (`[*]` or `[number]`)\n2. For each array in the path, understand that it will be replaced with a single object\n3. In the mappings, use paths that reference these arrays as if they were objects\n4. Remember that every mapping still has access to the full input record context\n5. This mechanism is especially powerful when mapping hierarchical data like:\n   - Order → Line Items → Taxes/Discounts\n   - Customer → Addresses → Address Lines\n   - Invoice → Line Items → Serial Numbers\n\nThe extract path effectively tells the system \"iterate through these arrays\",\nwhile the composite object mechanism ensures you can still access both the\ncurrent array item AND its parent context during mapping.\n",
+                  "items": {
+                    "$ref": "#/definitions/building-apis_common-schemas_mappings.Mappings.items"
+                  },
+                  "examples": [
+                    [
+                      {
+                        "generate": "itemName",
+                        "extract": "$.name",
+                        "dataType": "string",
+                        "status": "Active"
+                      },
+                      {
+                        "generate": "itemPrice",
+                        "extract": "$.price",
+                        "dataType": "number",
+                        "status": "Active"
+                      }
+                    ]
+                  ]
+                }
+              },
+              "if": {
+                "properties": {
+                  "conditional": {
+                    "properties": {
+                      "when": {
+                        "const": "fail_record_when_empty"
+                      }
+                    },
+                    "required": [
+                      "when"
+                    ]
+                  }
+                },
+                "required": [
+                  "conditional"
+                ]
+              },
+              "then": {
+                "not": {
+                  "required": [
+                    "default"
+                  ]
+                }
+              }
+            }
+          },
+          "status": {
+            "type": "string",
+            "description": "**Purpose**\nControls whether the mapping is applied. Send it on every mapping entry.\n\n**Guidance**\nOnly `Active` rows run. `Draft` and `Inactive` rows keep their\nconfiguration, are saved with minimal validation, and are skipped at\nruntime and in preview; a non-Active parent skips its whole subtree\nwhatever its children say. Where the skip was probed — an import's\nmappings, Transformation 2.0 rules and a Tool's output mapping — the\nmapping raises no error or warning: its output lacks the field the\nrow writes, and what the step's destination then does is not the\nmapping's to report (this field's guidance says what a Snowflake\nimport sent with the single top row of a `rows [ ]` structure not\n`Active`). An API's response mapping is the exception: it writes\nevery row whatever its `status`. Imports (on save and in the mapper\nprocessor) and API response mappings reject a row missing this field\n(validation error: \"Mapping object must have status field present.\");\na Tool's output mapping saves and runs one, which is why `required`\ndoesn't list it.\n",
+            "enum": [
+              "Active",
+              "Draft",
+              "Inactive"
+            ],
+            "examples": [
+              "Active"
+            ],
+            "markdownEnumDescriptions": [
+              "The mapping is enabled and applied during processing",
+              "In-progress mapping; saved without the Active-only field validations and skipped at runtime",
+              "Disabled by the user; configuration kept, skipped at runtime and in preview"
+            ]
+          },
+          "conditional": {
+            "type": "object",
+            "description": "**Purpose**\nDefines conditional processing rules for the entire mapping.\n\n**Guidance**\nThese conditions determine whether the mapping is applied based on record\nstate or field content:\n\n**When to Use**\n- When a mapping should only be applied in specific circumstances\n- To implement conditional logic without using complex handlebars expressions\n- For creating mappings that only run during create or update operations\n\n**Available Conditions**\n\n- `record_created`: Apply only when creating a new record\n  Useful for setting initial values that should not be overwritten during updates\n\n- `record_updated`: Apply only when updating an existing record\n  Useful for transformation logic that should only run during updates\n\n- `extract_not_empty`: Apply only when the extract field returns a value\n  Useful for conditional mapping based on input data availability\n\n- `fail_record_when_empty`: Fail the record when the extract field returns\n  no value (the UI's \"Cause record to fail\" action when the source field\n  has no value)\n\n**Example**\n```json\n{\n  \"generate\": \"statusMessage\",\n  \"dataType\": \"string\",\n  \"status\": \"Active\",\n  \"extract\": \"$.status.message\",\n  \"conditional\": {\n    \"when\": \"extract_not_empty\"  // Only map when status.message exists\n  }\n}\n```\n",
+            "properties": {
+              "when": {
+                "type": "string",
+                "description": "Condition that gates this mapping — either an operation gate on a\ncomposite (create-or-update) import or the action to take when the\nextract returns no value. Empty means null, undefined or an empty\nstring; `0`, `false` and whitespace are values.\n",
+                "enum": [
+                  "record_created",
+                  "record_updated",
+                  "extract_not_empty",
+                  "fail_record_when_empty"
+                ],
+                "examples": [
+                  "record_created",
+                  "record_updated",
+                  "extract_not_empty",
+                  "fail_record_when_empty"
+                ],
+                "markdownEnumDescriptions": [
+                  "Apply this mapping only when creating a new record",
+                  "Apply this mapping only when updating an existing record",
+                  "Apply this mapping only when the extract field returns a non-empty value",
+                  "Fail the record when the extract field returns no value"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "dataType"
+        ],
+        "if": {
+          "properties": {
+            "conditional": {
+              "properties": {
+                "when": {
+                  "const": "fail_record_when_empty"
+                }
+              },
+              "required": [
+                "when"
+              ]
+            }
+          },
+          "required": [
+            "conditional"
+          ]
+        },
+        "then": {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "default"
+                ]
+              },
+              {
+                "required": [
+                  "lookupName"
+                ]
+              },
+              {
+                "required": [
+                  "hardCodedValue"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "building-apis_common-schemas_mappings.Mappings.items": {
+      "type": "object",
+      "properties": {
+        "generate": {
+          "type": "string",
+          "description": "**Purpose**\nDefines the target field name in the output object/record.\n\n**Guidance**\nThis is the PRIMARY FIELD that identifies the output property being created:\n\n- For regular fields: Set to the exact property name (e.g., \"firstName\", \"price\", \"isActive\")\n- For object fields: Set to the object property name, then add child mappings in the 'mappings' array\n- For array fields: Set to the array property name, then configure 'buildArrayHelper'\n- One structural blank: the single top-level `objectarray` item of a `rows [ ]` mapping (the\n  array output structure — see the array's description). A child-bearing wrapper and a source-only row that\n  already exist in a saved document also stay unnamed when the tree is re-sent — filling in a\n  name changes the output; it does not complete the row\n\nIMPORTANT: Do NOT use dot notation (e.g., \"customer.firstName\") in this field. Instead, create proper\nhierarchical structure with nested mappings:\n```json\n{\n  \"generate\": \"customer\",\n  \"dataType\": \"object\",\n  \"status\": \"Active\",\n  \"mappings\": [\n    {\"generate\": \"firstName\", \"dataType\": \"string\", \"extract\": \"$.name.first\", \"status\": \"Active\"}\n  ]\n}\n```\n\nWhen parsing existing mappings, an empty `generate` on a row inside an `arrayarray` row's\n`buildArrayHelper` entry is that row's inner array (`arrayarray` fails at run time; see\n`dataType`); other unnamed rows are the wrappers and source-only rows described above; an\nempty `generate` on the ONLY top-level item, with `dataType: objectarray`, is the `rows [ ]` JSON\nstructure — array output, bound as `rows` in templates — and is intentional, not a missing name.\n",
+          "examples": [
+            "name",
+            "address",
+            "items"
+          ]
+        },
+        "dataType": {
+          "type": "string",
+          "description": "**Purpose**\nExplicitly declares the data type of the output field, controlling how data is processed and structured.\n\n**Guidance**\nThis is a REQUIRED field that fundamentally determines mapping behavior:\n\n**Simple Types (direct value mapping)**\n- `string`: Text values, converts other types to string representation\n- `number`: Numeric values. Converts a numeric string (`\"24\"` → `24`,\n  `\"007\"` → `7`) and leaves the field out for an empty string; a value\n  holding letters or a thousands separator (`\"1,250.00\"`) fails the\n  record with `non_parsable_string` (`<generate>: String contains alpha\n  characters`)\n- `boolean`: True/false values, converts truthy/falsy values\n\nDates are represented as strings — use `string` for date fields and\ndrive the parsing/formatting through the `extractDateFormat` /\n`generateDateFormat` / `extractDateTimezone` / `generateDateTimezone`\nfields. There is no separate `date` enum value, so a **Date** choice\nin the Mapper 2.0 or Transformation 2.0 editor has no stored form of\nits own: the editors store such a field as `string`, and those four\nfields are all that marks a date in a stored row. A `string` row\nthat holds none of them is stored exactly as an ordinary string\nfield, at any depth: nothing in it records that Date was chosen.\nThe editors show a stored `string` row as Date when it holds any\none of the four and as String when it holds none, whether the row\nis top-level, inside an object, or inside the list of a `rows [ ]`\nmapping (verified on an HTTP import's and a database import's\nmappings and on an export's transformation; in Transformation 2.0\na top-level rule that holds only `extractDateFormat` or only\n`generateDateTimezone` was not opened). So a field set to Date\nwith a destination (output) date format is stored with\n`generateDateFormat` and reads Date when the editor is reopened;\nset to Date with no date format, it is stored as a plain `string`\nrow and reads String (a save not made on a nested Transformation\n2.0 rule).\n\n**Complex Types (require additional configuration)**\n- `object`: Creates a nested object from child mappings in the 'mappings' array, or\n  copies a whole object with `extract` (one or the other, not both)\n\n**Array Types**\n- `stringarray`: Array of strings\n- `numberarray`: Array of numbers\n- `booleanarray`: Array of booleans\n- `objectarray`: Array of objects (most common array type)\n\n`arrayarray` is not a type the mapper recognizes: a save accepts it, but every record\nthen fails with `Destination datatype is a required field.` Build an array of arrays\nin a script hook instead.\n\nArray dataTypes are populated two ways: construct or iterate through\n`buildArrayHelper` entries, or set a constant with `hardCodedValue`. The\nrow's own `extract` is never read on an array type: a primitive-array row\nthat has only an `extract` (JSONPath, Handlebars or a literal) yields\nnothing, with no error, and an `objectarray` row without `buildArrayHelper`\nor `hardCodedValue` is refused with 422 (\"buildArrayHelper\" or\n\"hardCodedValue\" must be present for object array datatype.). To copy a\nsource array's items through unchanged, use one entry that iterates it\n(`buildArrayHelper: [{\"extract\": \"$.items[*]\"}]`); the entry's `extract`\nsays what an empty source array then becomes.\n\nIMPORTANT: The dataType controls which additional fields are relevant:\n- For date-like string fields: extractDateFormat, generateDateFormat, etc. become relevant\n- For object types: 'mappings' array becomes relevant\n- For array types: `buildArrayHelper` or `hardCodedValue` (see above)\n\nWhen analyzing existing mappings or generating new ones, always check dataType first\nto understand what additional fields should be present.\n",
+          "enum": [
+            "string",
+            "number",
+            "boolean",
+            "object",
+            "stringarray",
+            "numberarray",
+            "booleanarray",
+            "objectarray",
+            "arrayarray"
+          ],
+          "examples": [
+            "string",
+            "number",
+            "object",
+            "objectarray"
+          ],
+          "markdownEnumDescriptions": [
+            "Text values; converts other types to their string representation.",
+            "Numeric values; converts numeric strings, and fails the record (`non_parsable_string`) on letters or a thousands separator.",
+            "True/false values; converts truthy/falsy values.",
+            "Nested object built from child `mappings`, or copied whole with `extract` (not both).",
+            "Array of string values.",
+            "Array of numeric values.",
+            "Array of boolean values.",
+            "Array of objects, the most common array type.",
+            "Deprecated: not a type the mapper recognizes; a row that uses it fails"
+          ]
+        },
+        "extract": {
+          "type": "string",
+          "description": "**Purpose**\nDefines how to retrieve data from the input record to populate the output field.\n\n**Guidance**\nThis field supports THREE DISTINCT PATTERNS that are easily distinguished:\n\n**1. json Path Syntax**\n- MUST start with '$' — the record root. An object record is addressed as\n  '$.field'; a grouped (array) record as '$[0].field' / '$[*].field'\n- Used for precisely targeting data in structured JSON objects\n- Examples: '$.customer.firstName', '$.items[0].price', '$.addresses[*].street',\n  '$[*].Tax' (every row of a grouped record)\n- Wildcards like [*] extract multiple values/objects\n- A key that contains a dot needs bracket notation: `$['P.O. Number']` (or\n  `$[\"P.O. Number\"]`, `$.[P.O. Number]`). `$.P.O. Number` is read as a nested\n  path: it maps nothing and the record still succeeds. Spaces, hyphens and `#`\n  need no brackets (`$.Ship To Name`, `$.Tracking #`)\n- Filter expressions such as `$.items[?(@.active)]` fail the record with\n  \"Eval [?(expr)] prevented in JSONPath expression.\"\n\n```json\n\"extract\": \"$.customer.addresses[*]\"  // Extracts all addresses\n```\n\n**2. Handlebars Template Syntax**\n- Contains '{{' and '}}' pattern\n- Evaluated by the AFE 2.0 handlebars template engine\n- Can include logic, formatting, and computation\n- Access input record fields with {{{record.fieldName}}} notation; a grouped\n  (array) record binds as `rows` instead — {{{rows.0.fieldName}}} / {{#each rows}}.\n  On an import that is one-to-many over a path (`pathToMany`) whose child is an\n  array of rows, read a row by its index key (`0.fieldName` in place of\n  `rows.0.fieldName`): that import's mapping editor does not save a mapping that\n  holds a Handlebars source reading a `rows.` path (see `oneToMany`; verified on an\n  HTTP import, not watched on a lookup's or an AI agent's mappings)\n- Write a substitution that outputs a value with triple braces. Double braces\n  HTML-escape what they output — a field and a helper's result alike: `O'Brien`\n  is written as `O&#x27;Brien` and `A&B` as `A&amp;B`. Block tags (`{{#if}}`,\n  `{{else}}`, `{{/if}}`) keep double braces\n- Examples: \"{{{record.firstName}}} {{{record.lastName}}}\", \"{{#if record.isActive}}Active{{else}}Inactive{{/if}}\"\n- Valid on scalars and on `object` rows, where the rendered output must\n  parse into an object. On an array row the template goes in a\n  `buildArrayHelper` entry instead: on an `objectarray` row's own\n  `extract` it is refused with 422 (\"buildArrayHelper\" or \"hardCodedValue\"\n  must be present for object array datatype.), and on a primitive-array\n  row's own `extract` it yields nothing (the field is left out) without an\n  error\n\n```json\n\"extract\": \"{{{record.price}}} {{{record.currency}}}\"  // Combines two fields\n```\n\n**3. Hard-Coded Value (literal string)**\n- Does NOT start with '$' and does NOT contain handlebars '{{' syntax\n- The text itself is the row's value; nothing is read from the input record\n- A source field's name is no exception: on a `string` row, `companyname`\n  (or `record.companyname`) writes that text, not the field's value, and\n  the record succeeds. `$.companyname` reads the field\n- Examples: \"Active\", \"USD\", \"Completed\", \"true\"\n\n```json\n\"extract\": \"primary\"  // Sets field value to the literal string \"primary\"\n\"extract\": \"N/A\"      // Sets field value to the literal string \"N/A\"\n```\n\nUse this pattern when a field needs a static value that doesn't come from\nthe input record or require computation.\n\n**Important implementation details**\n\n- JSON path patterns ALWAYS execute from the TOP-LEVEL root of the input record\n- The system maintains this context even in deeply nested mappings\n- For object mappings without child mappings, extract should return a complete object\n- An `object` row takes `extract` (to copy a whole object) or child `mappings`, not\n  both: a row with both fails with 422 (`\"extract\" should not be present if\n  \"mappings\" field is present`). A `buildArrayHelper` entry is different: there\n  `extract` and `mappings` work together.\n- The root is the record as it arrives: an object record roots at `$.field`; a\n  grouped record (an array of rows — grouped exports, file key columns, NetSuite\n  grouped saved searches) roots at the array, so its rows are addressed as\n  `$[0].field` (one row) or `$[*].field` (every row). A root that contradicts the\n  record's shape resolves to nothing without an error.\n\nFor most simple field-to-field mappings, prefer JSON path syntax for its clarity and performance.\nFor hard-coded values, simply use the literal string as the extract value.\n",
+          "examples": [
+            "$.fullName",
+            "{{{record.fullName}}}",
+            "primary",
+            "$.lineItems[*].unitPrice"
+          ]
+        },
+        "extractDateFormat": {
+          "type": "string",
+          "description": "Specifies the format pattern of the input date string to ensure proper parsing.\n\nUsed on string-typed mappings whose `extract` yields a date. Uses\nMoment.js-compatible formatting tokens to describe how the incoming date\nstring is structured.\n",
+          "examples": [
+            "YYYY-MM-DD",
+            "MM/DD/YYYY",
+            "DD-MMM-YYYY HH:mm:ss"
+          ]
+        },
+        "extractDateTimezone": {
+          "type": "string",
+          "description": "Specifies the timezone of the input date string using Olson/IANA timezone identifiers.\n\nUsed on string-typed mappings whose `extract` yields a date; tells the system\nhow to interpret timestamp values from the input system.\n",
+          "examples": [
+            "UTC",
+            "America/New_York",
+            "Europe/London"
+          ]
+        },
+        "generateDateFormat": {
+          "type": "string",
+          "description": "Specifies the output format pattern when generating a date string or converting\nfrom a Date type to String type.\n\nUses Moment.js-compatible formatting tokens to define the structure of the resulting\ndate string.\n",
+          "examples": [
+            "YYYY-MM-DD",
+            "MM/DD/YYYY",
+            "DD-MMM-YYYY HH:mm:ss"
+          ]
+        },
+        "generateDateTimezone": {
+          "type": "string",
+          "description": "Specifies the timezone to apply when generating or converting timestamp values\nusing Olson/IANA timezone identifiers.\n\nControls timezone conversion when producing date output.\n",
+          "examples": [
+            "UTC",
+            "America/New_York",
+            "Europe/London"
+          ]
+        },
+        "default": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Specifies a fallback value to use when extract returns empty/null or when conditional\nlogic fails and no other mapping supplies a value.\n\nExplicit JSON `null` is itself a valid fallback: the destination field is written as\nJSON null when the extract yields nothing (the Mapper UI's \"Use null as default value\"\naction). Outside the database and csv / xlsx file imports described below, omitting the\nkey means no fallback — the field is left out of the output when the extract is missing\nor an empty string (the UI's \"Do nothing\" action), while a null source is still written\nas null unless `conditional.when` is `extract_not_empty`. Failing the record instead is\n`conditional.when: fail_record_when_empty`, which excludes a default.\n\nOn database imports (rdbms, jdbc) and csv / xlsx file imports (such as ftp, or an HTTP\nimport with a file-provider assistant or `http.type: file`; an HTTP import that sends\nrecords is not one), the save stores an omitted key as `null` on every row that has no\n`hardCodedValue`, no `lookupName` and no `extract_not_empty` / `fail_record_when_empty`\nconditional — the same default the Mapper UI preselects for those imports. The rule runs\nwhen the document is saved, on create and on update, so \"Do nothing\" on those imports is\n`conditional.when: extract_not_empty`, not an omitted key.\n",
+          "examples": [
+            "N/A",
+            "0",
+            "false"
+          ]
+        },
+        "lookupName": {
+          "type": "string",
+          "description": "**Purpose**\nReferences a lookup table for transforming values during the mapping process.\n\n**Usage**\n\nThe lookupName refers to a named lookup defined in the lookups array of the same resource.\nOn an HTTP import that is `http.lookups`: a `lookups` array sent only at the top level\nis dropped on save. On an import, a name that matches no lookup fails every record\nwith \"Unable to find lookup in mapping configs - <name>\", and a key the lookup\ndoesn't hold follows the lookup's `allowFailures`: false fails the record; true, or\nthe field left out, lets the record succeed with the lookup's `default`, or without\nthe mapped field when there is none. A row inside an array the mapping builds (a\nchild of a `buildArrayHelper` entry) names a lookup the same way: on an HTTP import\na static (`map`) lookup, a dynamic request lookup or a cached lookup\n(`_lookupCacheId`) resolves once for each element of the array, so each element\ngets the value looked up for its own key.\n\n```json\n{\n  \"generate\": \"countryName\",\n  \"dataType\": \"string\",\n  \"extract\": \"$.countryCode\",\n  \"lookupName\": \"countryCodeToName\"\n}\n```\n\nDuring processing, the system:\n1. Extracts the value from the input record (e.g., \"US\")\n2. Finds the lookup table with the specified name\n3. Uses the extracted value as a key in the lookup\n4. Returns the corresponding value (e.g., \"United States\")\n\n**Benefits**\n\n- **Standardization**: Ensures consistent value translation across mappings\n- **Centralization**: Define translations once and reference them in multiple places\n- **Maintainability**: Update all mappings by changing the lookup definition\n- **Readability**: Makes mappings more descriptive and self-documenting\n\nThe specific lookup capabilities depend on the context where mappings are used.\n",
+          "examples": [
+            "countryCodeToName",
+            "statusMapping",
+            "departmentCodes"
+          ]
+        },
+        "hardCodedValue": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Constant written to the destination instead of an extracted value. On a primitive\narray (`stringarray`, `numberarray`, `booleanarray`) the string is split on commas,\nverbatim and untrimmed, into elements of the array's type (`\"A,B\"` gives `[\"A\", \"B\"]`).\nOn an `object` it must be a JSON object string and on an `objectarray` a JSON array\nstring (an object string becomes one element); the save parses it and refuses non-JSON\nor the wrong shape with 422, and an array row with a constant needs no `buildArrayHelper`.\nJSON `null` writes the destination field as null; it is what the mapper saves for its\nhard-coded \"Use null as default value\" choice.\n",
+          "examples": [
+            "USD",
+            "A,B",
+            "[{\"code\": \"A\"}, {\"code\": \"B\"}]"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional free-text annotation that appears in the Mapper sidebar to provide context about\nthe mapping's purpose for collaboration and documentation.\n\nHas no functional impact on the mapping behavior.\n",
+          "examples": [
+            "Maps customer name",
+            "Converts price to target currency",
+            "Formats date for target system"
+          ]
+        },
+        "sourceDataType": {
+          "type": "string",
+          "description": "Declares the JSON type of the value produced by `extract`, before any\nconversion to `dataType`. Same enum as `dataType`. Set on leaf mappings\nonly — parent mappings (with child `mappings` or `buildArrayHelper`)\nhave no extracted value of their own; the children carry their own\n`sourceDataType`.\n\nFor date fields use `string` (JSON represents dates as strings); the\nparsing/formatting lives in `extractDateFormat` / `generateDateFormat` /\n`extractDateTimezone` / `generateDateTimezone`.\n",
+          "enum": [
+            "string",
+            "number",
+            "boolean",
+            "object",
+            "stringarray",
+            "numberarray",
+            "booleanarray",
+            "objectarray",
+            "arrayarray"
+          ],
+          "examples": [
+            "string",
+            "number",
+            "boolean",
+            "object"
+          ],
+          "markdownEnumDescriptions": [
+            "Source value is a text string.",
+            "Source value is numeric.",
+            "Source value is true or false.",
+            "Source value is a JSON object.",
+            "Source value is an array of strings.",
+            "Source value is an array of numbers.",
+            "Source value is an array of booleans.",
+            "Source value is an array of objects.",
+            "Source value is an array of arrays."
+          ]
+        },
+        "mappings": {
+          "type": "array",
+          "description": "**Purpose**\nEnables recursive definition of nested object structures through child mapping objects.\n\n**Guidance**\nThis is the KEY FIELD that implements the recursive pattern at the core of this schema:\n\n**When to Use**\n- REQUIRED when dataType = \"object\" (unless you are copying an entire object from the input record)\n- REQUIRED in buildArrayHelper.mappings when defining complex object array elements\n- NEVER used with simple types (string, number, boolean)\n\n**Behavior**\n- Each mapping in this array becomes a property of the parent object\n- The full Mappings schema is repeated recursively at each level\n- Can be nested to any depth for complex hierarchical structures\n\n**Context Handling**\n- Each level of nesting changes the mapping CONTEXT for 'generate'\n- The extraction CONTEXT always remains the original input record\n- This means child mappings can pull data from anywhere in the input record\n\n**Common Patterns**\n\n**Nested Objects**\n```json\n{\n  \"generate\": \"customer\",\n  \"dataType\": \"object\",\n  \"mappings\": [\n    {\n      \"generate\": \"contact\",\n      \"dataType\": \"object\",\n      \"mappings\": [\n        {\"generate\": \"email\", \"dataType\": \"string\", \"extract\": \"$.customerEmail\"}\n      ]\n    }\n  ]\n}\n```\n\n**Multiple Fields in Object**\n```json\n{\n  \"generate\": \"address\",\n  \"dataType\": \"object\",\n  \"mappings\": [\n    {\"generate\": \"street\", \"dataType\": \"string\", \"extract\": \"$.address.line1\"},\n    {\"generate\": \"city\", \"dataType\": \"string\", \"extract\": \"$.address.city\"},\n    {\"generate\": \"country\", \"dataType\": \"string\", \"extract\": \"$.address.country\"}\n  ]\n}\n```\n\nIMPORTANT: When analyzing or generating mappings, ALWAYS check if parent.dataType = \"object\"\nor if you're inside buildArrayHelper.mappings for objectarray elements. These are the only\nvalid contexts for the mappings array.\n",
+          "items": {
+            "$ref": "#/definitions/building-apis_common-schemas_mappings.Mappings.items"
+          },
+          "examples": [
+            [
+              {
+                "generate": "firstName",
+                "extract": "$.name.first",
+                "dataType": "string",
+                "status": "Active"
+              },
+              {
+                "generate": "lastName",
+                "extract": "$.name.last",
+                "dataType": "string",
+                "status": "Active"
+              }
+            ]
+          ]
+        },
+        "buildArrayHelper": {
+          "type": "array",
+          "description": "**Purpose**\nConfigures how to construct arrays in the output record, handling various array types and inputs.\n\n**Guidance**\nThis is the mechanism for building array data types:\n\n**When to Use**\n- REQUIRED when dataType ends with \"array\" (stringarray, objectarray, etc.), unless the\n  row sets `hardCodedValue`: an array row's own `extract` is never read (see `dataType`)\n- Each entry in this array contributes elements to the output array\n- Multiple entries allow combining data from different input arrays\n\n**Array Type Handling**\n\n**For Simple Arrays (stringarray, numberarray, booleanarray)**\n- Only the 'extract' field is used to pull values\n- JSON path with wildcards (e.g., $.items[*].name) returns multiple values;\n  on a grouped (array) record the record itself is the array, so the\n  path roots at it ($[*].name — one value per row)\n- Each result is converted to the appropriate primitive type\n```json\n{\n  \"generate\": \"productNames\",\n  \"dataType\": \"stringarray\",\n  \"buildArrayHelper\": [\n    {\"extract\": \"$.products[*].name\"}\n  ]\n}\n```\n\n**For Object Arrays (objectarray) - three patterns**\n\n1. Extract Only (existing objects):\n```json\n{\n  \"generate\": \"contacts\",\n  \"dataType\": \"objectarray\",\n  \"buildArrayHelper\": [\n    {\"extract\": \"$.account.primaryContacts[*]\"},  // Pull primary contact objects\n    {\"extract\": \"$.account.secondaryContacts[*]\"},  // Pull secondary contact objects\n    {\"extract\": \"$.vendor.contactPersons[*]\"},  // Pull vendor contact objects\n    {\"extract\": \"$.subsidiaries[*].mainContact\"}  // Pull main contact from each subsidiary\n  ]\n}\n```\n\n2. Mappings Only (constructed object):\n```json\n{\n  \"generate\": \"contactInfo\",\n  \"dataType\": \"objectarray\",\n  \"buildArrayHelper\": [\n    {\n      \"mappings\": [  // Creates one object in the array\n        {\"generate\": \"type\", \"dataType\": \"string\", \"extract\": \"primary\"},\n        {\"generate\": \"email\", \"dataType\": \"string\", \"extract\": \"$.primaryEmail\"}\n      ]\n    },\n    {\n      \"mappings\": [  // Creates another object in the array\n        {\"generate\": \"type\", \"dataType\": \"string\", \"extract\": \"secondary\"},\n        {\"generate\": \"email\", \"dataType\": \"string\", \"extract\": \"$.secondaryEmail\"}\n      ]\n    }\n  ]\n}\n```\nEach constructed entry contributes exactly one element, in entry\norder; on an object record, writing the entry with `\"extract\": \"$\"`\nis equivalent to omitting the extract (both anchor the element at\nthe record root). On a grouped (array) record `\"$\"` contributes one\nelement per row of the record instead, each built from the whole\nrecord. A fixed number of static elements is built from that many\nsibling constructed entries.\n\n3. Extract AND Mappings (transform input arrays):\n```json\n{\n  \"generate\": \"lineItems\",\n  \"dataType\": \"objectarray\",\n  \"buildArrayHelper\": [\n    {\n      \"extract\": \"$.order.items[*]\",  // For each item in the array\n      \"mappings\": [  // Transform to this structure using the composite object\n        {\"generate\": \"sku\", \"dataType\": \"string\", \"extract\": \"$.order.items.productId\"},  // Notice: items is singular\n        {\"generate\": \"quantity\", \"dataType\": \"number\", \"extract\": \"$.order.items.qty\"},   // Notice: items is singular\n        {\"generate\": \"orderNumber\", \"dataType\": \"string\", \"extract\": \"$.order.id\"},       // Access parent data\n        {\"generate\": \"customerName\", \"dataType\": \"string\", \"extract\": \"$.customerName\"}   // Access root data\n      ]\n    }\n  ]\n}\n```\n\n**Arrays of Arrays**\n- The mapper has no working type for them: `arrayarray` saves, but every record\n  fails with `Destination datatype is a required field.` Build an array of arrays\n  in a script hook instead.\n\n**Important details**\n\n- When both extract and mappings are provided, the system creates special composite objects\n  that maintain hierarchical context during processing\n- This enables accessing both the current array element AND its parent context\n- An ITERATING entry's extract MUST be a JSON path that iterates an array:\n  '$.items[*]' when the array is a field of an object record, or '$[*]'\n  (objectarray) / '$[*].field' (primitive arrays) when the record itself is a\n  grouped array of rows. Only an entry with no child mappings also works without\n  the '[*]' (see the entry's `extract`). A CONSTRUCTED entry (child mappings building one\n  element from an object record) instead omits extract or sets it to exactly \"$\"; on a\n  grouped (array) record the two differ — an omitted extract builds that element once,\n  \"$\" once per row of the record. Never rewrite \"$\" into an indexed or comma-joined\n  form ('$[0]', '$[0],$[0]'): those render the entire destination array as null\n  without raising a validation error\n- Each array helper entry acts independently, potentially adding multiple elements\n\nThe buildArrayHelper is the most complex part of the mappings system - always analyze the\ndataType first to understand which pattern is appropriate.\n",
           "items": {
             "type": "object",
             "properties": {
-              "id": {
+              "extract": {
                 "type": "string",
-                "examples": ["success_response", "error_response"]
+                "description": "JSON path expression that identifies the input array or values to extract.\n\nFor objectarray with mappings, this defines which input objects to iterate through.\nThe JSON path must return either a single object or an array of objects.\n\nFor a CONSTRUCTED entry (child mappings building exactly one element from\nrecord-root fields and constants), omit this field or set it to exactly \"$\" —\non an object record the two spellings are equivalent. On a grouped (array)\nrecord they are not: with this field omitted the entry builds one element from\nthe whole record, with \"$\" it builds that element once per row of the record.\nIndexed or comma-joined forms ('$[0]', '$[0],$[0]') are not valid at the entry\nlevel: the processor renders the entire destination array as null without\nraising a validation error.\n\nThe system creates special composite objects during processing to maintain\nhierarchical relationships, allowing easy access to both the current array item\nand its parent contexts.\n\nAn entry with child `mappings` keeps the `[*]`: `$.line_items` without it yields\none empty element per item, with no error. Child extracts drop the `[*]` but keep\nthe array's path (`$.line_items.sku`); `$.line_items[*].sku` maps nothing, and an\nelement-relative `$.sku` reads the record root instead of the element.\n\nAn entry with no child `mappings` copies the source array's items as they are,\nwith or without the `[*]`. On an `objectarray` row the two spellings differ for\nan empty source array: `$.line_items[*]` leaves the destination field out of the\noutput, `$.line_items` writes it as `[]`. A primitive-array row leaves the field\nout for an empty source array under either spelling, and so does an entry with\nchild `mappings` that keeps the `[*]`. A source field that is absent leaves the\ndestination field out in each of these cases.\n",
+                "examples": [
+                  "$.items[*]",
+                  "$.order.lineItems[*]",
+                  "$.parents[*].children[*]",
+                  "$"
+                ]
               },
               "name": {
                 "type": "string",
-                "maxLength": 200
+                "maxLength": 200,
+                "description": "Display label for this source object in the mapper, so the sources of\nan object array can be told apart instead of all showing as `$`.\nHas no effect at runtime; stored only when non-empty.\n",
+                "examples": [
+                  "Billing address",
+                  "Shipping address"
+                ]
               },
-              "description": {
+              "sourceDataType": {
                 "type": "string",
-                "maxLength": 10240
+                "description": "Declares the JSON type of the input array being iterated, to ensure\nproper type handling during array construction. Same enum as `dataType`.\n",
+                "enum": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "object",
+                  "stringarray",
+                  "numberarray",
+                  "booleanarray",
+                  "objectarray",
+                  "arrayarray"
+                ],
+                "examples": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "object"
+                ],
+                "markdownEnumDescriptions": [
+                  "Input array contains string elements.",
+                  "Input array contains numeric elements.",
+                  "Input array contains boolean elements.",
+                  "Input array contains object elements.",
+                  "Input array contains arrays of strings.",
+                  "Input array contains arrays of numbers.",
+                  "Input array contains arrays of booleans.",
+                  "Input array contains arrays of objects.",
+                  "Input array contains arrays of arrays."
+                ]
               },
-              "type": {
-                "type": "string",
-                "enum": ["success", "fail", "custom"],
-                "examples": ["success"]
+              "default": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Specifies a fallback value when the extracted array element is empty or\nnot found in the input data.\n\nExplicit JSON `null` is itself a valid fallback (the element is written as\nJSON null); omitting the key means no fallback is applied — except on database\nand csv / xlsx file imports, where the save stores an omitted key as `null` on an\nentry without an `extract_not_empty` / `fail_record_when_empty` conditional, as it\ndoes on leaf rows.\n",
+                "examples": [
+                  "N/A",
+                  "0",
+                  "false"
+                ]
               },
-              "statusCode": {
-                "type": "integer",
-                "minimum": 100,
-                "maximum": 599,
-                "examples": [200, 201, 400, 404, 500]
-              },
-              "headers": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "key": {
-                      "type": "string",
-                      "maxLength": 256,
-                      "pattern": "^[a-zA-Z0-9_-]+$"
-                    },
-                    "value": {
-                      "type": "string",
-                      "maxLength": 256,
-                      "examples": ["application/json", "{{requestId}}"]
-                    },
-                    "description": {
-                      "type": "string",
-                      "maxLength": 10240
-                    }
-                  }
-                }
-              },
-              "inputFilter": {
-                "type": "object"
-              },
-              "bodySchema": {
+              "conditional": {
                 "type": "object",
-                "additionalProperties": true
-              },
-              "mockInput": {
-                "type": ["object", "string"],
-                "required": ["page_of_records"],
+                "description": "Defines conditional rules for including each array element in the result.\n",
                 "properties": {
-                  "page_of_records": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": ["record"],
-                      "properties": {
-                        "record": {
-                          "type": "object"
-                        },
-                        "success": {
-                          "type": "boolean"
-                        },
-                        "testMode": {
-                          "type": "boolean"
-                        }
-                      }
-                    }
+                  "when": {
+                    "type": "string",
+                    "description": "Condition judged on the entry's extract — skip the elements the\nextract does not return, or fail the whole record when the source\narray is missing or empty.\n",
+                    "enum": [
+                      "extract_not_empty",
+                      "fail_record_when_empty"
+                    ],
+                    "examples": [
+                      "extract_not_empty"
+                    ],
+                    "markdownEnumDescriptions": [
+                      "Include an array element only when the extract returns a non-empty value for it",
+                      "Fail the record when the entry's source array is missing or empty"
+                    ]
                   }
                 }
               },
               "mappings": {
                 "type": "array",
+                "description": "Contains recursive mapping definitions for complex array element transformations.\n\n**Composite object mechanism**\n\nWhen both 'extract' and 'mappings' are used together, the system implements a sophisticated\n\"composite object\" approach that is crucial for AI agents to understand:\n\n1. The system starts with the complete input record\n\n2. For each array element matched by the extract path, it creates a modified version of\n   the input record where:\n   - Array paths in the extract JSON path are REPLACED with single objects\n   - Each array ([]) in the path is converted to a single object ({})\n   - This preserves the hierarchical relationship between nested arrays\n\n**Example**\n\nGiven an input record:\n```json\n{\n  \"customer\": {\n    \"name\": \"John Doe\",\n    \"orders\": [\n      {\n        \"id\": \"O-001\",\n        \"items\": [\n          {\"sku\": \"ABC\", \"qty\": 2},\n          {\"sku\": \"XYZ\", \"qty\": 1}\n        ]\n      },\n      {\n        \"id\": \"O-002\",\n        \"items\": [\n          {\"sku\": \"DEF\", \"qty\": 3}\n        ]\n      }\n    ]\n  }\n}\n```\n\nWith extract path: `$.customer.orders[*].items[*]`\n\nFor each item, the system creates a composite object like:\n```json\n{\n  \"customer\": {\n    \"name\": \"John Doe\",\n    \"orders\": {  // Note: Array replaced with single object\n      \"id\": \"O-001\",\n      \"items\": {  // Note: Array replaced with single object\n        \"sku\": \"ABC\",\n        \"qty\": 2\n      }\n    }\n  }\n}\n```\n\nThen in your mappings, you can access:\n- The current item: `$.customer.orders.items.sku`\n- The parent order: `$.customer.orders.id`\n- Top-level data: `$.customer.name`\n\nThis approach allows for precise mapping from deeply nested structures while maintaining\naccess to all contextual parent data, without requiring complex array index management.\n\n**Implementation guidance**\n\nWhen implementing the composite object mechanism:\n\n1. Analyze the extract path to identify all array patterns (`[*]` or `[number]`)\n2. For each array in the path, understand that it will be replaced with a single object\n3. In the mappings, use paths that reference these arrays as if they were objects\n4. Remember that every mapping still has access to the full input record context\n5. This mechanism is especially powerful when mapping hierarchical data like:\n   - Order → Line Items → Taxes/Discounts\n   - Customer → Addresses → Address Lines\n   - Invoice → Line Items → Serial Numbers\n\nThe extract path effectively tells the system \"iterate through these arrays\",\nwhile the composite object mechanism ensures you can still access both the\ncurrent array item AND its parent context during mapping.\n",
                 "items": {
-                  "type": "object",
-                  "required": ["dataType"],
-                  "properties": {
-                    "generate": {
-                      "type": "string",
-                      "examples": ["data.customerId"]
+                  "$ref": "#/definitions/building-apis_common-schemas_mappings.Mappings.items"
+                },
+                "examples": [
+                  [
+                    {
+                      "generate": "itemName",
+                      "extract": "$.name",
+                      "dataType": "string",
+                      "status": "Active"
                     },
-                    "dataType": {
-                      "type": "string",
-                      "enum": [
-                        "string",
-                        "number",
-                        "boolean",
-                        "object",
-                        "stringarray",
-                        "numberarray",
-                        "booleanarray",
-                        "objectarray",
-                        "arrayarray"
-                      ]
-                    },
-                    "extract": {
-                      "type": "string",
-                      "examples": ["record.id"]
-                    },
-                    "hardCodedValue": {
-                      "type": "string"
+                    {
+                      "generate": "itemPrice",
+                      "extract": "$.price",
+                      "dataType": "number",
+                      "status": "Active"
                     }
-                  }
-                }
-              },
-              "lookups": {
-                "type": "array",
-                "items": {
-                  "type": "object",
+                  ]
+                ]
+              }
+            },
+            "if": {
+              "properties": {
+                "conditional": {
                   "properties": {
-                    "name": {
-                      "type": "string"
-                    },
-                    "map": {
-                      "type": "object"
-                    },
-                    "default": {
-                      "type": "string"
-                    },
-                    "allowFailures": {
-                      "type": "boolean"
-                    }
-                  }
-                }
-              },
-              "hooks": {
-                "type": "object",
-                "properties": {
-                  "preMap": {
-                    "type": "object",
-                    "properties": {
-                      "_scriptId": {
-                        "type": "string",
-                        "format": "objectId",
-                        "x-celigo-refModel": "scripts"
-                      },
-                      "function": {
-                        "type": "string"
-                      }
+                    "when": {
+                      "const": "fail_record_when_empty"
                     }
                   },
-                  "postMap": {
-                    "type": "object",
-                    "properties": {
-                      "_scriptId": {
-                        "type": "string",
-                        "format": "objectId",
-                        "x-celigo-refModel": "scripts"
-                      },
-                      "function": {
-                        "type": "string"
-                      }
+                  "required": [
+                    "when"
+                  ]
+                }
+              },
+              "required": [
+                "conditional"
+              ]
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "default"
+                ]
+              }
+            }
+          }
+        },
+        "status": {
+          "type": "string",
+          "description": "**Purpose**\nControls whether the mapping is applied. Send it on every mapping entry.\n\n**Guidance**\nOnly `Active` rows run. `Draft` and `Inactive` rows keep their\nconfiguration, are saved with minimal validation, and are skipped at\nruntime and in preview; a non-Active parent skips its whole subtree\nwhatever its children say. Where the skip was probed — an import's\nmappings, Transformation 2.0 rules and a Tool's output mapping — the\nmapping raises no error or warning: its output lacks the field the\nrow writes, and what the step's destination then does is not the\nmapping's to report (this field's guidance says what a Snowflake\nimport sent with the single top row of a `rows [ ]` structure not\n`Active`). An API's response mapping is the exception: it writes\nevery row whatever its `status`. Imports (on save and in the mapper\nprocessor) and API response mappings reject a row missing this field\n(validation error: \"Mapping object must have status field present.\");\na Tool's output mapping saves and runs one, which is why `required`\ndoesn't list it.\n",
+          "enum": [
+            "Active",
+            "Draft",
+            "Inactive"
+          ],
+          "examples": [
+            "Active"
+          ],
+          "markdownEnumDescriptions": [
+            "The mapping is enabled and applied during processing",
+            "In-progress mapping; saved without the Active-only field validations and skipped at runtime",
+            "Disabled by the user; configuration kept, skipped at runtime and in preview"
+          ]
+        },
+        "conditional": {
+          "type": "object",
+          "description": "**Purpose**\nDefines conditional processing rules for the entire mapping.\n\n**Guidance**\nThese conditions determine whether the mapping is applied based on record\nstate or field content:\n\n**When to Use**\n- When a mapping should only be applied in specific circumstances\n- To implement conditional logic without using complex handlebars expressions\n- For creating mappings that only run during create or update operations\n\n**Available Conditions**\n\n- `record_created`: Apply only when creating a new record\n  Useful for setting initial values that should not be overwritten during updates\n\n- `record_updated`: Apply only when updating an existing record\n  Useful for transformation logic that should only run during updates\n\n- `extract_not_empty`: Apply only when the extract field returns a value\n  Useful for conditional mapping based on input data availability\n\n- `fail_record_when_empty`: Fail the record when the extract field returns\n  no value (the UI's \"Cause record to fail\" action when the source field\n  has no value)\n\n**Example**\n```json\n{\n  \"generate\": \"statusMessage\",\n  \"dataType\": \"string\",\n  \"status\": \"Active\",\n  \"extract\": \"$.status.message\",\n  \"conditional\": {\n    \"when\": \"extract_not_empty\"  // Only map when status.message exists\n  }\n}\n```\n",
+          "properties": {
+            "when": {
+              "type": "string",
+              "description": "Condition that gates this mapping — either an operation gate on a\ncomposite (create-or-update) import or the action to take when the\nextract returns no value. Empty means null, undefined or an empty\nstring; `0`, `false` and whitespace are values.\n",
+              "enum": [
+                "record_created",
+                "record_updated",
+                "extract_not_empty",
+                "fail_record_when_empty"
+              ],
+              "examples": [
+                "record_created",
+                "record_updated",
+                "extract_not_empty",
+                "fail_record_when_empty"
+              ],
+              "markdownEnumDescriptions": [
+                "Apply this mapping only when creating a new record",
+                "Apply this mapping only when updating an existing record",
+                "Apply this mapping only when the extract field returns a non-empty value",
+                "Fail the record when the extract field returns no value"
+              ]
+            }
+          }
+        }
+      },
+      "required": [
+        "dataType"
+      ],
+      "if": {
+        "properties": {
+          "conditional": {
+            "properties": {
+              "when": {
+                "const": "fail_record_when_empty"
+              }
+            },
+            "required": [
+              "when"
+            ]
+          }
+        },
+        "required": [
+          "conditional"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "default"
+              ]
+            },
+            {
+              "required": [
+                "lookupName"
+              ]
+            },
+            {
+              "required": [
+                "hardCodedValue"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "building-apis_common-schemas_lookups.Lookups": {
+      "type": "array",
+      "description": "Configuration for value-to-value transformations using lookup tables.\n\n**Purpose**\n\nLookups provide a way to translate values from one system to another. They transform\ninput values into output values using either static mapping tables or\ndynamic lookup caches.\n\n**Lookup mechanisms**\n\nThere are two distinct lookup mechanisms available:\n\n1. **Static Lookups**: Define a simple key-value map object and store it as part of your resource\n   - Best for: Small, fixed sets of values that rarely change\n   - Implementation: Configure the `map` object with input-to-output value mappings\n   - Example: Country codes, status values, simple translations\n\n2. **Dynamic Lookups**: Reference an existing 'Lookup Cache' resource in your Celigo account\n   - Best for: Large datasets, frequently changing values, or complex reference data\n   - Implementation: Configure `_lookupCacheId` to reference cached data maintained independently\n   - Example: Product catalogs, customer databases, pricing information\n\n**Property usage**\n\nThere are two mutually exclusive ways to configure lookups, depending on which mechanism you choose:\n\n1. **For Static Mappings**: Configure the `map` property with a direct key-value object\n   ```json\n   \"map\": {\"US\": \"United States\", \"CA\": \"Canada\"}\n   ```\n\n2. **For Dynamic Lookups**: Configure the following properties:\n   - `_lookupCacheId`: Reference to the lookup cache resource\n   - `extract`: JSON path to extract specific value from the returned lookup object\n\n**When to use**\n\nLookups are ideal for:\n\n1. **Value Translation**: Mapping codes or IDs to human-readable values\n\n2. **Data Enrichment**: Adding related information to records during processing\n\n3. **Normalization**: Ensuring consistent formatting of values across systems\n\n**Implementation details**\n\nLookups can be referenced in:\n\n1. **Field Mappings**: A mapping row names the lookup in its `lookupName`\n\n2. **Handlebars Templates**: Use within a template the step itself renders, such as\n   an HTTP import's request body, with the syntax:\n   ```\n   {{lookup 'lookupName' record.fieldName}}\n   ```\n   A mapping row's `extract` is not such a template: on an HTTP import and in a\n   Transformation 2.0 rule, the call there wrote a placeholder instead of the\n   lookup's value.\n\n**Example usage**\n\n```json\n\"lookups\": [\n  {\n    \"name\": \"countryCodeToName\",\n    \"map\": {\n      \"US\": \"United States\",\n      \"CA\": \"Canada\",\n      \"UK\": \"United Kingdom\"\n    },\n    \"default\": \"Unknown Country\",\n    \"allowFailures\": true\n  },\n  {\n    \"name\": \"productDetails\",\n    \"_lookupCacheId\": \"60a2c4e6f321d800129a1a3c\",\n    \"extract\": \"$.details.price\",\n    \"allowFailures\": false\n  }\n]\n```\n",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Unique identifier for the lookup table within this configuration.\n\nThis name must be unique within the scope where the lookup is defined. A mapping row\nreferences the lookup with `lookupName`; a template the step itself renders references it\nwith the syntax {{lookup 'name' value}}.\n\nChoose descriptive names that indicate the transformation purpose, such as:\n- \"countryCodeToName\" for country code to full name conversion\n- \"statusMapping\" for status code translations\n- \"departmentCodes\" for department code to name mapping\n",
+            "examples": [
+              "countryCodeToName",
+              "statusMapping",
+              "departmentCodes"
+            ]
+          },
+          "map": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The lookup mapping table as key-value pairs. The platform stores `null`\nhere on dynamic lookups, which resolve values at runtime instead of\nfrom a static table.\n\nThis object contains the input values as keys and their corresponding\noutput values. When a input value matches a key in this object,\nit will be replaced with the corresponding value.\n\nThe map should be kept to a reasonable size (typically under 100 entries)\nfor optimal performance. For larger mapping requirements, consider using\ndynamic lookups instead.\n\nMaps can include:\n- Simple code to name conversions: {\"US\": \"United States\"}\n- Status transformations: {\"A\": \"Active\", \"I\": \"Inactive\"}\n- ID to name mappings: {\"100\": \"Marketing\", \"200\": \"Sales\"}\n\nValues can be strings, numbers, or booleans, but all are stored as strings\nin the configuration.\n",
+            "examples": [
+              {
+                "US": "United States",
+                "UK": "United Kingdom",
+                "CA": "Canada"
+              },
+              {
+                "A": "Active",
+                "I": "Inactive",
+                "P": "Pending"
+              },
+              {
+                "true": "Yes",
+                "false": "No"
+              }
+            ]
+          },
+          "_lookupCacheId": {
+            "type": "string",
+            "description": "Reference to a LookupCache resource that contains the reference data for the lookup.\nMapper 2.0 rows and Transformation 2.0 rules read a cached lookup; lookup caches are\nnot supported in Mapper 1.0 (`mapping.fields` / `mapping.lists`).\n\n**Purpose**\n\nThis field connects the lookup to an external data source that has been cached in the system.\nUnlike static lookups that use the `map` property, dynamic lookups can reference large datasets\nor frequently changing information without requiring constant updates to the integration.\n\n**Implementation details**\n\nThe LookupCache resource referenced by this ID contains:\n- The data records to be used as a reference source\n- Configuration for how the data should be indexed and accessed\n- Caching parameters to balance performance with data freshness\n\n**Usage patterns**\n\nCommonly used to reference:\n- Product catalogs or SKU databases\n- Customer or account information\n- Pricing tables or discount rules\n- Complex business logic lookup tables\n\nFormat: 24-character hexadecimal string (MongoDB ObjectId)\n",
+            "format": "objectId",
+            "examples": [
+              "60a2c4e6f321d800129a1a3c",
+              "5f8d43a1b9e5a80011a35f2c"
+            ]
+          },
+          "extract": {
+            "type": "string",
+            "description": "JSON path expression that extracts a specific value from the cached lookup object.\n\n**Purpose**\n\nWhen using dynamic lookups with a LookupCache, this JSON path identifies which field to extract\nfrom the cached object after it has been retrieved using the lookup key.\n\n**Implementation details**\n\n- Must use JSON path syntax (similar to mapping extract fields)\n- Operates on the cached object returned by the lookup operation\n- Examples:\n  - \"$.name\" - Extract the name field from the top level\n  - \"$.details.price\" - Extract a nested price field\n  - \"$.attributes[0].value\" - Extract a value from the first element of an array\n\n**Usage scenario**\n\nWhen a lookup cache contains complex objects:\n```json\n// Cache entry for key \"PROD-123\":\n{\n  \"id\": \"PROD-123\",\n  \"name\": \"Premium Widget\",\n  \"details\": {\n    \"price\": 99.99,\n    \"currency\": \"USD\",\n    \"inStock\": true\n  }\n}\n```\n\nSetting extract to \"$.details.price\" would return 99.99 as the lookup result.\n\nIf no extract is provided, the entire cached object is returned as the lookup result.\n",
+            "examples": [
+              "$.name",
+              "$.details.price",
+              "$.attributes.color",
+              "$.category.name"
+            ]
+          },
+          "default": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Default value to use when the source value is not found in the lookup map.\n`\"\"`, `null` and an absent key are three stored states — the mapper's\n*Use empty string as default value*, *Use null as default value* and\n*Do nothing* — kept apart on save and read back as written; on an allowed\nmiss of a static map they write `\"\"`, write `null`, or leave the field out.\n\nThis value is used as a fallback when:\n1. The source value doesn't match any key in the map\n2. allowFailures is true, or omitted on a static map\n\nSetting an appropriate default helps prevent flow failures due to unexpected\nvalues and provides predictable behavior for edge cases.\n\nCommon default patterns include:\n- Descriptive unknowns: \"Unknown Country\", \"Unspecified Status\"\n- Original value indicators: \"{Original Value}\", \"No mapping found\"\n- Neutral values: \"Other\", \"N/A\", \"Miscellaneous\"\n\nA save refuses a non-empty default together with an explicit\n`allowFailures: false` (422 `Lookups with default set can not have\nallowFailures explicitly set to false.`). `allowFailures: false` fails the\nmiss even when `\"\"` or `null` is stored (a static map: `lookup_error`,\nnothing written); the default is used only on an allowed miss\n(`allowFailures` true, or omitted on a static map).\n",
+            "examples": [
+              "Unknown",
+              "Other",
+              "N/A",
+              "Unmapped Value",
+              "{Original Value}"
+            ]
+          },
+          "allowFailures": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "When true, missing lookup values will use the default value rather than causing an error.\n\n**Behavior control**\n\nThis field determines how the system handles source values that don't exist in the map:\n\n- true: Use the default value for missing mappings and continue processing\n- false: Treat missing mappings as errors, failing the record (`lookup_error` for a\n  static map, `lookupcache_evaluation_failed` for a lookup cache)\n- omitted or null: the record doesn't fail either. On an import a static lookup writes\n  its default if it has one, and a static or cache lookup without one leaves the\n  mapped field out of the output, with no error\n\n**Recommendation**\n\nSet this to true when:\n- New source values might appear over time\n- Data quality issues could introduce unexpected values\n- Processing should continue even with imperfect mapping\n\nSet this to false when:\n- Complete data accuracy is critical\n- All possible source values are known and controlled\n- Missing mappings indicate serious data problems that should be addressed\n\nOn an allowed miss (`allowFailures` true, or omitted on a static map) a default\nraises no error: records that miss go out with the default value and nothing\nreports them. Use true only when that fallback is acceptable at the destination,\nand set false explicitly when a missing value must stop the record — on a static\nmap, false fails the miss even when `\"\"` or `null` is stored as the default.\n",
+            "examples": [
+              true,
+              false
+            ]
+          }
+        }
+      }
+    },
+    "building-apis_schemas_router.Router": {
+      "type": "object",
+      "description": "Conditional routing within a builder-mode API. Unlike flows, APIs only\nsupport `first_matching_branch` routing.\n\nA router comes in two shapes, told apart by whether `routeRecordsTo` and\n`routeRecordsUsing` are set: a **branching router** sets both and has two or\nmore branches, each taking the requests its `inputFilter` (or the router's\n`script`) matches — the node you see in the API builder; a **pass-through\nrouter** sets neither and has exactly one branch that every request goes\nstraight through — not drawn, it holds the steps before the first branching\nrouter and merges branches back into shared steps (branches rejoin only by\npointing `nextRouterId` at the same router).",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 36,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Unique identifier for this router within the API. Use at most 36 letters, digits,\nunderscores and hyphens: a longer id fails the save with 422 (\"Router id is missing or\ncontains more than 36 characters or invalid characters. Please correct the router\nid.\"), as on flow routers.",
+          "examples": [
+            "router_001",
+            "validation_router"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name.",
+          "examples": [
+            "Customer Type Router",
+            "Validation Router"
+          ]
+        },
+        "routeRecordsTo": {
+          "type": "string",
+          "enum": [
+            "first_matching_branch"
+          ],
+          "description": "Routing strategy; APIs only support `first_matching_branch`. Set together with\n`routeRecordsUsing` on a branching router; leave both unset on a one-branch\npass-through router.",
+          "examples": [
+            "first_matching_branch"
+          ],
+          "markdownEnumDescriptions": [
+            "Routes the request to the first branch whose criteria match."
+          ]
+        },
+        "routeRecordsUsing": {
+          "type": "string",
+          "enum": [
+            "input_filters",
+            "script"
+          ],
+          "description": "How a branching router decides which branch a request matches. Set together with\n`routeRecordsTo`; leave both unset on a one-branch pass-through router.",
+          "examples": [
+            "input_filters"
+          ],
+          "markdownEnumDescriptions": [
+            "Evaluate routing criteria using declarative filter expressions.",
+            "Evaluate routing criteria using a custom JavaScript function."
+          ]
+        },
+        "script": {
+          "type": "object",
+          "description": "Script configuration when routeRecordsUsing=\"script\".\n",
+          "properties": {
+            "_scriptId": {
+              "type": "string",
+              "format": "objectId",
+              "description": "Reference to the script resource.",
+              "examples": [
+                "60a2c4e6f321d800129a1a3c"
+              ]
+            },
+            "function": {
+              "type": "string",
+              "description": "Function in the script that picks the branch for the request. It receives the\nrecord being routed as `options.record` and returns the branch's zero-based position\nin `branches` as a one-item array, such as `[0]`.",
+              "examples": [
+                "routeRequest",
+                "determineBranch"
+              ]
+            }
+          }
+        },
+        "branches": {
+          "type": "array",
+          "description": "Processing branches, evaluated in order.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Branch name",
+                "examples": [
+                  "Premium customers"
+                ]
+              },
+              "inputFilter": {
+                "type": "object",
+                "description": "Filter criteria for branch selection. Send `version` and `rules` directly on\n`inputFilter` — not inside the `{type: \"expression\", expression: {...}}` wrapper\nthat export and import filters use. A wrapped filter (no top-level `rules`, and a\nnon-empty `expression` or `script` object) fails the save with 422\n`invalid_router_branch_input_filter`, naming the branch's path.",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "enum": [
+                      "1"
+                    ],
+                    "description": "Version of the filter format used by `rules`.",
+                    "markdownEnumDescriptions": [
+                      "Version 1 of the Celigo expression-based filter format."
+                    ]
+                  },
+                  "rules": {
+                    "type": "array",
+                    "description": "Celigo expression-based filter rules.",
+                    "items": {},
+                    "examples": [
+                      [
+                        "equals",
+                        [
+                          "string",
+                          [
+                            "extract",
+                            "customerType"
+                          ]
+                        ],
+                        "premium"
+                      ],
+                      [
+                        "and",
+                        [
+                          "notempty",
+                          [
+                            "string",
+                            [
+                              "extract",
+                              "orderId"
+                            ]
+                          ]
+                        ],
+                        [
+                          "greaterthan",
+                          [
+                            "number",
+                            [
+                              "extract",
+                              "amount"
+                            ]
+                          ],
+                          1000
+                        ]
+                      ]
+                    ]
+                  }
+                }
+              },
+              "nextRouterId": {
+                "type": "string",
+                "description": "Next router to chain to, or \"apiRouter\" for the response router. Every branch needs\none: a branch without it is saved, but every test run of the API is then refused\nwith 400 \"One or more branches are not merged back. Review the setup to ensure all\nbranches converge.\", whichever branch the request takes. An id that names no router\nfails the save with 422 \"Invalid nextRouterId is defined on the branch. Please\ncorrect the branch configuration.\"",
+                "examples": [
+                  "apiRouter"
+                ]
+              },
+              "pageProcessors": {
+                "type": "array",
+                "description": "Processing steps to execute in this branch. An export is a step at most once in an\nAPI: using it again, on another branch or in the same one, fails the save with 422\n\"The export <id> is already included as a lookup in your API and cannot be added\nagain.\"",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "export",
+                        "import"
+                      ],
+                      "description": "Type of processor",
+                      "markdownEnumDescriptions": [
+                        "Uses an export resource for data lookup or enrichment.",
+                        "Uses an import resource to send data to a destination system."
+                      ]
+                    },
+                    "_exportId": {
+                      "type": "string",
+                      "format": "objectId",
+                      "description": "Export resource reference (when type=\"export\").",
+                      "examples": [
+                        "6878f4a43bc01652c09cdccc"
+                      ]
+                    },
+                    "_importId": {
+                      "type": "string",
+                      "format": "objectId",
+                      "description": "Import resource reference (when type=\"import\").",
+                      "examples": [
+                        "6878f4a43bc01652c09cddee"
+                      ]
+                    },
+                    "responseMapping": {
+                      "$ref": "#/definitions/building-apis_flow-schemas_response-mapping.ResponseMapping"
+                    },
+                    "hooks": {
+                      "type": "object",
+                      "description": "Custom scripts for processing"
+                    },
+                    "proceedOnFailure": {
+                      "type": "boolean",
+                      "description": "When true, the next step still runs after this step fails, and the request\ncan still end in the `success` response (`context.success` stays true).\nWhen false, a failure stops the branch and the API returns its `fail`\nresponse."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "branches"
+      ]
+    },
+    "building-apis_flow-schemas_response-mapping.ResponseMapping": {
+      "type": "object",
+      "description": "Merges fields from a step's response back onto the in-flight record so\ndownstream steps can read them. Applies to both lookup steps\n(`type: \"export\"`) and import steps (`type: \"import\"`); without it, the\nstep's response is discarded after the call.\n\n`fields` and `lists` are plain arrays — exactly the shape GET returns.\nEntries sent empty (`null`, `{}`, or every value `null`) are dropped on\nsave. Any other `fields` entry left with neither `extract` nor\n`generate`, or `lists` entry with neither `generate` nor `fields` —\nwhat is left of a wrapped or misspelled value such as\n`\"fields\": {\"type\": [...]}` — fails the save with 422\n`invalid_field_value`.\n\nExtract paths do NOT read the raw application response — the platform\nwraps every response in a canonical per-record envelope first, and\nextracts evaluate against that envelope:\n\n- **Lookup steps**: `{\"statusCode\": 200, \"data\": [<result records>],\n  \"errors\": []}` — `data` holds the records the lookup step returns,\n  AFTER the export's own `transform` and output `filter` have run, so\n  extracts must start from it and name transformed fields by their\n  transformed name: `data[0].name` copies a field of the first result,\n  `data` copies the whole result array. A bare result-record field name\n  (e.g. `name`) resolves to nothing and merges nothing, and so does the\n  raw response path a transform consumed. A lookup that groups its\n  results returns each group as an array inside `data`\n  (`\"data\": [[<row>, <row>]]`): `data[0][0].name` (or `data.0.0.name`)\n  reads the first row of the first group, and `data[0]` copies the group.\n  A page-processor preview (`previewPageProcessor`) fills `data` with\n  the lookup's first record only when the lookup's document in the\n  request carries no `test.limit`, and with up to `test.limit` records\n  when it does — except for a lookup upstream of the previewed step\n  whose document carries `mockOutput`, where `data` holds that mock's\n  first record whatever the limit. A test run fills it with every\n  record the lookup returns, up to `test.limit` on a `type: test`\n  lookup.\n- **Import steps**: `{\"id\": \"<destination record id>\", \"statusCode\": 200,\n  \"ignored\": false, \"errors\": [], \"_json\": <raw destination response>,\n  ...<response body fields flattened at the root>}` — use `id` for the\n  destination-assigned id and `_json.<path>` (or the flattened\n  `<path>`) for fields inside the destination's response body. The full\n  envelope (including `id`) is present on real runs and in flow-builder\n  previews; flow TEST runs never execute imports, and their envelope is\n  built from the import's saved `mockResponse`, or from the placeholder\n  `{\"id\": \"1234567890\", \"mockResponse\": \"replace me\"}` (numbered\n  `1234567890-1`, `1234567890-2`, … when a page holds several records)\n  — an `extract: \"id\"` in a test run merges that mock id, never a\n  destination record id. A step that calls a Tool (`ToolImport`) is the\n  exception: a test run runs the Tool, and the envelope is the Tool's\n  output — under `_json` and again at the root, with no `id`,\n  `statusCode`, `errors` or `ignored` — not the step's `mockResponse`.\n  Only a page-processor preview (`previewPageProcessor`) of a later\n  step reads that `mockResponse`, as saved and without copying its\n  `_json` fields to the root: over a mock that holds the Tool's output\n  under `_json` alone, `_json.<path>` finds its value and a root\n  `<path>` finds nothing. Write a `ToolImport` step's extracts as\n  `_json.<path>`, which both read (live, 2026-11-27).\n\nAn `extract` may also be a Handlebars expression. It evaluates against\nthe same envelope as a plain path, so every path inside `{{ }}` starts\nwhere the plain paths start — `{{data.0.name}}`,\n`{{#compare data.0.count \"==\" 1}}yes{{else}}no{{/compare}}`,\n`{{#if data.length}}found{{/if}}` on a lookup; `{{_json.order.id}}` or\n`{{id}}` on an import. Index arrays with dots inside Handlebars\n(`data.0.name` or `data.[0].name`; `data[0].name` renders nothing), and\nexpect a string result (`\"1\"`, `\"false\"`). There is no `record` object in\nthis context: `{{record.<anything>}}` renders nothing. Prefer a plain\npath when the value is simply copied.\n",
+      "examples": [
+        {
+          "fields": [
+            {
+              "extract": "id",
+              "generate": "ContactId"
+            }
+          ],
+          "lists": []
+        },
+        {
+          "fields": [
+            {
+              "extract": "data[0].customer.name",
+              "generate": "customerName"
+            }
+          ],
+          "lists": [
+            {
+              "generate": "matchedOrders",
+              "fields": [
+                {
+                  "extract": "data[*].id",
+                  "generate": "orderId"
+                },
+                {
+                  "extract": "data[*].total",
+                  "generate": "amount"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "fields": {
+          "type": "array",
+          "description": "Field mappings that copy individual values from the response\nenvelope onto the in-flight record.\n",
+          "items": {
+            "type": "object",
+            "properties": {
+              "extract": {
+                "type": "string",
+                "description": "Path within the canonical response envelope to copy the value\nfrom, or a Handlebars expression over that same envelope. For\nlookup steps, paths start from the envelope's `data` array\n(`data[0].x` and `data.0.x` are equivalent; `data` alone\ncopies every result) — a lookup result field written without\nthe `data` prefix resolves to nothing. For import steps, use\nthe envelope fields `id`, `statusCode`, `ignored`, `_json.<path>`\nfor the raw response body, or the body field itself at the\nenvelope root (`orderNumber` and `_json.orderNumber` read the\nsame value). A `[*]` wildcard is not honored here — `data[*].x`\nmerges nothing; iterate arrays with `lists` instead. Inside\nHandlebars, index with dots (`{{data.0.x}}`, never\n`{{data[0].x}}`) and never use a `record.` root.\n",
+                "examples": [
+                  "data[0].customer.name",
+                  "data.0.fields.Product Name",
+                  "data",
+                  "id",
+                  "_json.orderNumber",
+                  "{{#if data.length}}found{{else}}missing{{/if}}"
+                ]
+              },
+              "generate": {
+                "type": "string",
+                "description": "Field path on the in-flight record where the extracted value\nis stored, using dot notation for nesting. Downstream steps\nread the value at this path.\n",
+                "examples": [
+                  "customerName",
+                  "supplierDetails.supplierName",
+                  "netsuite_order_id"
+                ]
+              }
+            }
+          }
+        },
+        "lists": {
+          "type": "array",
+          "description": "Array mappings that build a target array on the in-flight record\nfrom an array inside the response envelope — one output item per\nelement of the array the item extracts mark with `[*]` (`data[*].x`\nfor lookups, `_json.<arrayPath>[*].x` for imports); an empty source\narray yields an empty target array. Not needed for one-to-many\n(fan-out) merge-back, which uses plain field mappings.\n",
+          "items": {
+            "type": "object",
+            "properties": {
+              "generate": {
+                "type": "string",
+                "description": "Array field created on the in-flight record to hold the\nmapped items.\n",
+                "examples": [
+                  "orderItems",
+                  "addresses",
+                  "contacts"
+                ]
+              },
+              "fields": {
+                "type": "array",
+                "description": "Field mappings applied to each item of the source array to\nproduce the corresponding target-array item.\n",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "extract": {
+                      "type": "string",
+                      "description": "Full envelope path to the source value, with `[*]`\nmarking the array to iterate — `data[*].productId` for a\nlookup, `_json.items[*].sku` for an import. A path without\n`[*]` (e.g. `statusCode`) repeats the same envelope value\non every item; an item-relative name (`productId`)\nresolves to nothing and produces empty objects.\n",
+                      "examples": [
+                        "data[*].productId",
+                        "data[*].quantity",
+                        "_json.items[*].sku"
+                      ]
+                    },
+                    "generate": {
+                      "type": "string",
+                      "description": "Target field within each mapped array item.",
+                      "examples": [
+                        "itemId",
+                        "qty",
+                        "unitPrice"
+                      ]
                     }
                   }
                 }
@@ -503,26 +1892,579 @@
         }
       }
     },
-    "shipworks": {
+    "building-apis_schemas_response-router.ResponseRouter": {
       "type": "object",
-      "description": "ShipWorks shipping-management credentials. Legacy feature.",
-      "required": ["username", "password"],
+      "description": "Final routing step that selects which response configuration to return.\nMust have `id: \"apiRouter\"`.",
       "properties": {
-        "username": {
+        "id": {
           "type": "string",
-          "examples": ["shipworks_user"]
+          "enum": [
+            "apiRouter"
+          ],
+          "description": "Must be `\"apiRouter\"`.",
+          "examples": [
+            "apiRouter"
+          ],
+          "markdownEnumDescriptions": [
+            "Identifies this as the final router that determines which API response to return."
+          ]
         },
-        "password": {
+        "routeRecordsUsing": {
           "type": "string",
-          "description": "Masked as \"******\" in GET responses.",
-          "examples": ["******"]
+          "enum": [
+            "input_filters",
+            "script"
+          ],
+          "description": "Method used to determine which response to use.",
+          "examples": [
+            "input_filters"
+          ],
+          "markdownEnumDescriptions": [
+            "Evaluate routing criteria using declarative filter expressions.",
+            "Evaluate routing criteria using a custom JavaScript function."
+          ]
+        },
+        "script": {
+          "type": "object",
+          "description": "Script configuration when `routeRecordsUsing` is `\"script\"`.",
+          "properties": {
+            "_scriptId": {
+              "type": "string",
+              "format": "objectId",
+              "description": "Reference to the script resource.",
+              "examples": [
+                "60a2c4e6f321d800129a1a3c"
+              ]
+            },
+            "function": {
+              "type": "string",
+              "description": "Function name that returns the response id.",
+              "examples": [
+                "determineResponse",
+                "routeToResponse"
+              ]
+            }
+          }
         }
       }
     },
-    "draft": {
-      "type": "boolean",
-      "description": "When true, this API is a draft that auto-deletes when its expiry passes."
+    "building-apis_schemas_api-response.ApiResponse": {
+      "type": "object",
+      "description": "Response configuration in a builder-mode API. Each API requires exactly one\n`success` and one `fail` response; additional `custom` responses are optional.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for this response, referenced by the response router.",
+          "examples": [
+            "success_response",
+            "error_response",
+            "custom_validation_response"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Display name.",
+          "examples": [
+            "Success Response",
+            "Error Response",
+            "Validation Error"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 10240,
+          "description": "Optional description of when this response is used.",
+          "examples": [
+            "Returned when customer is successfully created"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "success",
+            "fail",
+            "custom"
+          ],
+          "description": "Response type. `success` isn't a fallback checked after the `custom` responses: list\n`custom` responses before it (see `inputFilter`).",
+          "examples": [
+            "success"
+          ],
+          "markdownEnumDescriptions": [
+            "The happy-path response; returned when it's the first response, in list order, whose `inputFilter` matches.",
+            "The error response; returned when a step fails and that step's `proceedOnFailure` is off.",
+            "Additional response for specific scenarios, selected by its own `inputFilter`."
+          ]
+        },
+        "statusCode": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599,
+          "description": "HTTP status code to return.",
+          "examples": [
+            200,
+            201,
+            400,
+            404,
+            500
+          ]
+        },
+        "headers": {
+          "type": "array",
+          "description": "Response headers to include.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "maxLength": 256,
+                "pattern": "^[a-zA-Z0-9_-]+$",
+                "description": "Header name",
+                "examples": [
+                  "Content-Type",
+                  "X-Request-Id"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 256,
+                "description": "Header value (can include handlebars templates)",
+                "examples": [
+                  "application/json",
+                  "{{requestId}}"
+                ]
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 10240,
+                "description": "Description of the header",
+                "examples": [
+                  "Content type of the response body"
+                ]
+              }
+            }
+          }
+        },
+        "inputFilter": {
+          "type": "object",
+          "description": "Filter criteria for response selection by the response router, which returns the first\nresponse in `responses` whose filter matches. A response without an `inputFilter` matches\nevery request, so a `success` listed first answers requests a later `custom` filter\nmatches; the typed `context.success` filter doesn't prevent that, because\n`context.success` is true whenever no step failed, including when a lookup found nothing.\nA step that fails with `proceedOnFailure` off selects the `fail` response.\n\nSend `version` and `rules` directly on `inputFilter`, not inside the\n`{type: \"expression\", expression: {...}}` wrapper that export and import filters use. A\nwrapped filter (no top-level `rules`, and a non-empty `expression` or `script` object)\nfails the save with 422 `invalid_response_input_filter` \"builder.responses[0].inputFilter\nuses the export/import filter wrapper { type, expression }. An API response inputFilter\ntakes the expression fields directly: { version: \"1\", rules: [...] }.\"",
+          "properties": {
+            "version": {
+              "type": "string",
+              "enum": [
+                "1"
+              ],
+              "description": "Version of the filter format used by `rules`.",
+              "markdownEnumDescriptions": [
+                "Version 1 of the Celigo expression-based filter format."
+              ]
+            },
+            "rules": {
+              "type": "array",
+              "description": "Celigo expression-based filter rules.",
+              "items": {},
+              "examples": [
+                [
+                  "empty",
+                  [
+                    "string",
+                    [
+                      "extract",
+                      "customerId"
+                    ]
+                  ]
+                ],
+                [
+                  "and",
+                  [
+                    "notempty",
+                    [
+                      "string",
+                      [
+                        "extract",
+                        "orderId"
+                      ]
+                    ]
+                  ],
+                  [
+                    "greaterthan",
+                    [
+                      "number",
+                      [
+                        "extract",
+                        "amount"
+                      ]
+                    ],
+                    1000
+                  ]
+                ]
+              ]
+            }
+          }
+        },
+        "schemaMode": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "json"
+          ],
+          "description": "Editor tab that last saved this response's `bodySchema`. Set to `json` when creating or\nupdating the API from Postman or an agent. When set, the save validates this response's\n`bodySchema` as an OpenAPI 3.0.3 Schema Object with `type: object` or `array` at the root\nand fails with 422 `invalid_body_schema` (\"Invalid builder.responses[0].bodySchema - /type\nmust be string\"), `unsupported_schema_keyword` (\"builder.responses[0].bodySchema: keyword\n'patternProperties' is not supported in API body schemas.\"), or\n`invalid_body_schema_root_type` (\"builder.responses[0].bodySchema must have type object or\narray at the root.\"). It does not turn call-time validation on — that is\n`isSchemaValidationActive`. Omit it to keep a legacy `bodySchema` unvalidated.",
+          "examples": [
+            "json"
+          ],
+          "markdownEnumDescriptions": [
+            "Last edited on the Manual tab.",
+            "Last edited on the Schema tab. Set this when creating the API from Postman or an agent."
+          ]
+        },
+        "bodySchema": {
+          "type": "object",
+          "description": "Response body schema as an OpenAPI 3.0.3 Schema Object. Omit when the response has no defined shape.",
+          "additionalProperties": true,
+          "examples": [
+            {
+              "type": "object",
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Created resource id.",
+                  "pattern": "^[A-Z0-9-]{8,}$",
+                  "minLength": 8
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "created"
+                  ]
+                },
+                "qty": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "exclusiveMinimum": true
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "sku"
+                    ],
+                    "properties": {
+                      "sku": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "mockInput": {
+          "type": [
+            "object",
+            "string"
+          ],
+          "maxLength": 0,
+          "description": "Mock data for testing this response, in the integrator.io canonical\nrecord-page format: `{\"page_of_records\": [{\"record\": {...}}, ...]}`.\nThe server rejects any other object shape and any non-empty string\nwith a 422; the empty string `\"\"` (a UI draft artifact) is accepted\nand stored verbatim.",
+          "required": [
+            "page_of_records"
+          ],
+          "properties": {
+            "page_of_records": {
+              "type": "array",
+              "description": "Pages of mock records fed to this response's mappings.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "record"
+                ],
+                "properties": {
+                  "record": {
+                    "type": "object",
+                    "description": "One mock input record (freeform payload)."
+                  },
+                  "success": {
+                    "type": "boolean",
+                    "description": "When true, the mock record follows the success path."
+                  },
+                  "testMode": {
+                    "type": "boolean",
+                    "description": "When true, the mock record is treated as a test-mode record."
+                  }
+                }
+              }
+            }
+          },
+          "additionalProperties": true
+        },
+        "mappings": {
+          "type": "array",
+          "description": "Mapper 2.0 rows that build the response body from the record the steps produced,\nunder the same rules as the shared Mapper 2.0 schema an import's `mappings` use.",
+          "items": {
+            "type": "object",
+            "required": [
+              "dataType",
+              "status"
+            ],
+            "properties": {
+              "generate": {
+                "type": "string",
+                "description": "Name of the response-body field this row writes. A dot doesn't nest:\n`customer.id` makes one key named `customer.id`. To nest, use an `object` row\nwith child `mappings`.",
+                "examples": [
+                  "customerId"
+                ]
+              },
+              "dataType": {
+                "type": "string",
+                "enum": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "object",
+                  "stringarray",
+                  "numberarray",
+                  "booleanarray",
+                  "objectarray",
+                  "arrayarray"
+                ],
+                "description": "Data type of the value this mapping writes into the response body.",
+                "examples": [
+                  "string"
+                ],
+                "markdownEnumDescriptions": [
+                  "Single string value",
+                  "Single numeric value",
+                  "Single boolean value",
+                  "Nested object value",
+                  "Array of strings",
+                  "Array of numbers",
+                  "Array of booleans",
+                  "Array of objects",
+                  "Deprecated: not a type the mapper recognizes; a row that uses it fails"
+                ]
+              },
+              "extract": {
+                "type": "string",
+                "description": "Where the value comes from, as a JSONPath into the record (`$.id`). A bare string\nsuch as `id` or `record.id` is written as that literal text, not read from the\nrecord.",
+                "examples": [
+                  "$.id"
+                ]
+              },
+              "mappings": {
+                "type": "array",
+                "description": "Child rows of an `object` row, with the same shape as this row. Each writes one\nfield inside the object this row generates.",
+                "items": {
+                  "$ref": "#/definitions/building-apis_schemas_api-response.ApiResponse.properties.mappings.items"
+                }
+              },
+              "hardCodedValue": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Static value written to the target field instead of extracting\nfrom input data. JSON `null` writes the destination field as null;\nit is what the mapper saves for its hard-coded\n\"Use null as default value\" choice."
+              },
+              "status": {
+                "$ref": "#/definitions/building-apis_common-schemas_mappings.Mappings.items.properties.status"
+              }
+            }
+          }
+        },
+        "lookups": {
+          "type": "array",
+          "description": "Static key-value lookup tables for value transformation.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Name of the lookup",
+                "examples": [
+                  "statusCodeMap"
+                ]
+              },
+              "map": {
+                "type": "object",
+                "description": "Key-value mapping object"
+              },
+              "default": {
+                "type": "string",
+                "description": "Default value if key not found",
+                "examples": [
+                  "unknown"
+                ]
+              },
+              "allowFailures": {
+                "type": "boolean",
+                "description": "When true, processing continues even if this lookup fails."
+              }
+            }
+          }
+        },
+        "hooks": {
+          "type": "object",
+          "description": "Custom scripts to run during response processing.",
+          "properties": {
+            "preMap": {
+              "type": "object",
+              "description": "Script to run before applying mappings.",
+              "properties": {
+                "_scriptId": {
+                  "type": "string",
+                  "format": "objectId",
+                  "description": "Reference to the script resource.",
+                  "examples": [
+                    "689212a2c42d988978e27a11"
+                  ]
+                },
+                "function": {
+                  "type": "string",
+                  "description": "Function name to execute.",
+                  "examples": [
+                    "preMapResponse"
+                  ]
+                }
+              }
+            },
+            "postMap": {
+              "type": "object",
+              "description": "Script to run after applying mappings.",
+              "properties": {
+                "_scriptId": {
+                  "type": "string",
+                  "format": "objectId",
+                  "description": "Reference to the script resource.",
+                  "examples": [
+                    "689212a2c42d988978e27a11"
+                  ]
+                },
+                "function": {
+                  "type": "string",
+                  "description": "Function name to execute.",
+                  "examples": [
+                    "postMapResponse"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "building-apis_schemas_api-response.ApiResponse.properties.mappings.items": {
+      "type": "object",
+      "required": [
+        "dataType",
+        "status"
+      ],
+      "properties": {
+        "generate": {
+          "type": "string",
+          "description": "Name of the response-body field this row writes. A dot doesn't nest:\n`customer.id` makes one key named `customer.id`. To nest, use an `object` row\nwith child `mappings`.",
+          "examples": [
+            "customerId"
+          ]
+        },
+        "dataType": {
+          "type": "string",
+          "enum": [
+            "string",
+            "number",
+            "boolean",
+            "object",
+            "stringarray",
+            "numberarray",
+            "booleanarray",
+            "objectarray",
+            "arrayarray"
+          ],
+          "description": "Data type of the value this mapping writes into the response body.",
+          "examples": [
+            "string"
+          ],
+          "markdownEnumDescriptions": [
+            "Single string value",
+            "Single numeric value",
+            "Single boolean value",
+            "Nested object value",
+            "Array of strings",
+            "Array of numbers",
+            "Array of booleans",
+            "Array of objects",
+            "Deprecated: not a type the mapper recognizes; a row that uses it fails"
+          ]
+        },
+        "extract": {
+          "type": "string",
+          "description": "Where the value comes from, as a JSONPath into the record (`$.id`). A bare string\nsuch as `id` or `record.id` is written as that literal text, not read from the\nrecord.",
+          "examples": [
+            "$.id"
+          ]
+        },
+        "mappings": {
+          "type": "array",
+          "description": "Child rows of an `object` row, with the same shape as this row. Each writes one\nfield inside the object this row generates.",
+          "items": {
+            "$ref": "#/definitions/building-apis_schemas_api-response.ApiResponse.properties.mappings.items"
+          }
+        },
+        "hardCodedValue": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Static value written to the target field instead of extracting\nfrom input data. JSON `null` writes the destination field as null;\nit is what the mapper saves for its hard-coded\n\"Use null as default value\" choice."
+        },
+        "status": {
+          "$ref": "#/definitions/building-apis_common-schemas_mappings.Mappings.items.properties.status"
+        }
+      }
+    },
+    "building-apis_common-schemas_mappings.Mappings.items.properties.status": {
+      "type": "string",
+      "description": "**Purpose**\nControls whether the mapping is applied. Send it on every mapping entry.\n\n**Guidance**\nOnly `Active` rows run. `Draft` and `Inactive` rows keep their\nconfiguration, are saved with minimal validation, and are skipped at\nruntime and in preview; a non-Active parent skips its whole subtree\nwhatever its children say. Where the skip was probed — an import's\nmappings, Transformation 2.0 rules and a Tool's output mapping — the\nmapping raises no error or warning: its output lacks the field the\nrow writes, and what the step's destination then does is not the\nmapping's to report (this field's guidance says what a Snowflake\nimport sent with the single top row of a `rows [ ]` structure not\n`Active`). An API's response mapping is the exception: it writes\nevery row whatever its `status`. Imports (on save and in the mapper\nprocessor) and API response mappings reject a row missing this field\n(validation error: \"Mapping object must have status field present.\");\na Tool's output mapping saves and runs one, which is why `required`\ndoesn't list it.\n",
+      "enum": [
+        "Active",
+        "Draft",
+        "Inactive"
+      ],
+      "examples": [
+        "Active"
+      ],
+      "markdownEnumDescriptions": [
+        "The mapping is enabled and applied during processing",
+        "In-progress mapping; saved without the Active-only field validations and skipped at runtime",
+        "Disabled by the user; configuration kept, skipped at runtime and in preview"
+      ]
+    },
+    "building-apis_schemas_shipworks.Shipworks": {
+      "type": "object",
+      "description": "ShipWorks shipping-management credentials. Legacy feature.",
+      "properties": {
+        "username": {
+          "type": "string",
+          "description": "ShipWorks username.",
+          "examples": [
+            "shipworks_user"
+          ]
+        },
+        "password": {
+          "type": "string",
+          "description": "ShipWorks password. Masked as `\"******\"` in GET responses. For security reasons, always re-enter this field in plaintext on every `PUT` request — echoing `\"******\"` does not preserve the stored password; it overwrites it with the literal string `\"******\"` and breaks authentication.",
+          "examples": [
+            "s3cr3t-p4ssw0rd"
+          ]
+        }
+      },
+      "required": [
+        "username",
+        "password"
+      ]
     }
-  },
-  "required": ["name", "type"]
+  }
 }
