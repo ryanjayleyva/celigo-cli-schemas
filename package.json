@@ -1,0 +1,15 @@
+{
+  "name": "celigo-cli-schemas",
+  "description": "Unofficial JSON Schemas and editor settings (VS Code, Cursor, Zed, Neovim) for autocompleting and validating Celigo CLI resource files. Not affiliated with Celigo.",
+  "author": "Ryan Jay Leyva <hello.rjleyva@gmail.com>",
+  "private": true,
+  "type": "module",
+  "version": "0.0.1",
+  "license": "MIT",
+  "scripts": {
+    "sync": "node scripts/sync.mjs"
+  },
+  "devDependencies": {
+    "yaml": "^2.8.0"
+  }
+}
