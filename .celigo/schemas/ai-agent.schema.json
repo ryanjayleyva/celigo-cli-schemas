@@ -2,9 +2,9 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Celigo ai-agent",
   "type": "object",
-  "description": "Configuration for an AI agent import. Set `aiAgent.provider` to choose\nthe LLM backend, then configure the matching format: `aiAgent.openai` for\nOpenAI, `aiAgent.litellm` for Gemini and Anthropic Claude, or the generic\nflat format (`aiAgent.model`, `aiAgent.modelOptions`, \u2026) for the catalog\nproviders. Omit `_connectionId` to use platform-managed credentials on a\nbuilt-in provider; catalog providers need a BYOK connection to run.",
+  "description": "Configuration for an AI agent import. Set `aiAgent.provider` to choose\nthe LLM backend, then configure the matching format: `aiAgent.openai` for\nOpenAI, `aiAgent.litellm` for Gemini and Anthropic Claude, or the generic\nflat format (`aiAgent.model`, `aiAgent.modelOptions`, …) for the catalog\nproviders. Omit `_connectionId` to use platform-managed credentials on a\nbuilt-in provider; catalog providers need a BYOK connection to run.",
   "x-celigo-ai-guidance": [
-    "AI agents process structured records only. Do not send the import-level `blob` or\n`blobKeyPath` fields \u2014 either one fails the save with 422 `not_supported`\n(\"Field \"blob\" is not supported for this import type\")."
+    "AI agents process structured records only. Do not send the import-level `blob` or\n`blobKeyPath` fields — either one fails the save with 422 `not_supported`\n(\"Field \"blob\" is not supported for this import type\")."
   ],
   "properties": {
     "name": {
@@ -12,7 +12,10 @@
       "minLength": 1,
       "maxLength": 100,
       "description": "Display name for the AI agent.",
-      "examples": ["Customer Classifier", "Data Extractor"],
+      "examples": [
+        "Customer Classifier",
+        "Data Extractor"
+      ],
       "x-celigo-canon": {
         "decision": "stricter-than-server",
         "reason": "Server requires a non-empty name on create and caps its length, but accepts an empty name on update; the spec requires a non-empty name on every write.",
@@ -31,25 +34,31 @@
       "type": "string",
       "format": "objectId",
       "x-celigo-refModel": "connections",
-      "description": "Connection for BYOK (bring your own key) \u2014 an HTTP connection to the vendor's API.\nOptional for the built-in providers (`openai`, `gemini`, `anthropic`), which run on\nplatform-managed credentials when it is omitted. Catalog providers (`mistral`, `xai`,\n`huggingface`, `deepseek`, `cohere`, `groq`) have no platform-managed credentials: the agent\nsaves without one but cannot run until it is set.",
-      "examples": ["662aaa6576bf4040548dbbe4"]
+      "description": "Connection for BYOK (bring your own key) — an HTTP connection to the vendor's API.\nOptional for the built-in providers (`openai`, `gemini`, `anthropic`), which run on\nplatform-managed credentials when it is omitted. Catalog providers (`mistral`, `xai`,\n`huggingface`, `deepseek`, `cohere`, `groq`) have no platform-managed credentials: the agent\nsaves without one but cannot run until it is set.",
+      "examples": [
+        "662aaa6576bf4040548dbbe4"
+      ]
     },
     "_integrationId": {
       "type": "string",
       "format": "objectId",
       "x-celigo-refModel": "integrations",
       "description": "Integration this AI agent belongs to. Omitted for a standalone agent.",
-      "examples": ["5d4f9b8e2c1a4b3f6e7d8c90"],
+      "examples": [
+        "5d4f9b8e2c1a4b3f6e7d8c90"
+      ],
       "x-celigo-canon": {
         "decision": "stricter-than-server",
-        "reason": "Not nullable in the spec although the server stores an explicit null on a few agents; writers should send a real id or omit the field rather than null. This base is shared with the response, so validation deliberately flags those stored-null agents \u2014 intended steering toward the non-null shape, not an oversight.",
+        "reason": "Not nullable in the spec although the server stores an explicit null on a few agents; writers should send a real id or omit the field rather than null. This base is shared with the response, so validation deliberately flags those stored-null agents — intended steering toward the non-null shape, not an oversight.",
         "method": "full-population",
         "verified": "2026-07-05"
       }
     },
     "adaptorType": {
       "type": "string",
-      "enum": ["AiAgentImport"],
+      "enum": [
+        "AiAgentImport"
+      ],
       "x-enumDescriptions": {
         "AiAgentImport": "AI agent import adaptor for LLM-powered data processing."
       },
@@ -60,12 +69,16 @@
       "format": "objectId",
       "x-celigo-refModel": "connectors",
       "description": "Connector this AI agent was created from, set when it is part of an installed integration app.",
-      "examples": ["69e72db5f4b94414c88ebfa1"]
+      "examples": [
+        "69e72db5f4b94414c88ebfa1"
+      ]
     },
     "aiAgent": {
       "type": "object",
-      "description": "AI Agent configuration used by both AiAgentImport and GuardrailImport (ai_agent type).\n\nConfigures which AI provider and model to use, along with instructions, parameter\ntuning, output format, and available tools. Providers come in two families with\ntwo configuration formats:\n\n- **Built-in providers** \u2014 each has its own configuration block.\n  - **openai**: OpenAI models (GPT-4.1, GPT-5, etc.). Configure via the `openai` object.\n  - **gemini**: Google Gemini models via the LiteLLM proxy. Configure via `litellm` with overrides in `litellm._overrides.gemini`.\n  - **anthropic**: Anthropic Claude models via the LiteLLM proxy. Configure via `litellm` with overrides in `litellm._overrides.anthropic`.\n- **Catalog providers** \u2014 `mistral`, `xai`, `huggingface`, `deepseek`, `cohere`, `groq`. Added\n  as catalog data rather than platform code, they share one generic flat format:\n  `model`, `modelOptions`, `instructions`, `output`, and the `tools` / `prompts` /\n  `resources` arrays directly on this object.\n\nA `_connectionId` on the parent import selects bring-your-own-key (BYOK)\ncredentials. Without one, built-in providers run on platform-managed\ncredentials; catalog providers have no platform-managed credentials, so they\nsave without a connection but cannot run until one is attached.\n",
-      "required": ["provider"],
+      "description": "AI Agent configuration used by both AiAgentImport and GuardrailImport (ai_agent type).\n\nConfigures which AI provider and model to use, along with instructions, parameter\ntuning, output format, and available tools. Providers come in two families with\ntwo configuration formats:\n\n- **Built-in providers** — each has its own configuration block.\n  - **openai**: OpenAI models (GPT-4.1, GPT-5, etc.). Configure via the `openai` object.\n  - **gemini**: Google Gemini models via the LiteLLM proxy. Configure via `litellm` with overrides in `litellm._overrides.gemini`.\n  - **anthropic**: Anthropic Claude models via the LiteLLM proxy. Configure via `litellm` with overrides in `litellm._overrides.anthropic`.\n- **Catalog providers** — `mistral`, `xai`, `huggingface`, `deepseek`, `cohere`, `groq`. Added\n  as catalog data rather than platform code, they share one generic flat format:\n  `model`, `modelOptions`, `instructions`, `output`, and the `tools` / `prompts` /\n  `resources` arrays directly on this object.\n\nA `_connectionId` on the parent import selects bring-your-own-key (BYOK)\ncredentials. Without one, built-in providers run on platform-managed\ncredentials; catalog providers have no platform-managed credentials, so they\nsave without a connection but cannot run until one is attached.\n",
+      "required": [
+        "provider"
+      ],
       "properties": {
         "provider": {
           "type": "string",
@@ -94,27 +107,27 @@
           "description": "AI provider to use.",
           "x-celigo-canon": {
             "decision": "verified-exact",
-            "reason": "The server rejects any other value with `provider_not_found`; catalog providers are seeded as data, so new values can appear without a platform release \u2014 re-verify before adding one here.",
+            "reason": "The server rejects any other value with `provider_not_found`; catalog providers are seeded as data, so new values can appear without a platform release — re-verify before adding one here.",
             "method": "live-probe",
             "verified": "2026-09-17"
           },
           "x-celigo-ai-guidance": [
-            "The provider decides the configuration format, and the server rejects a\nmismatch with 422 `invalid_provider_config_format`: `openai` needs the\n`openai` block, `gemini` and `anthropic` need the `litellm` block (Gemini- or\nClaude-specific settings under `litellm._overrides`), and the catalog\nproviders (`mistral`, `xai`, `huggingface`, `deepseek`, `cohere`, `groq`) need the\ngeneric flat format \u2014 `model` and `modelOptions` directly on this object,\nnever an `openai` or `litellm` block.",
-            "Catalog providers are BYOK-only at run time: the agent saves without a\n`_connectionId`, but its first run fails with 422 `invalid_request` (\"No API\nkey configured for provider \u2026\"). Always attach an HTTP connection to the\nvendor's API (token auth) when the provider is a catalog provider."
+            "The provider decides the configuration format, and the server rejects a\nmismatch with 422 `invalid_provider_config_format`: `openai` needs the\n`openai` block, `gemini` and `anthropic` need the `litellm` block (Gemini- or\nClaude-specific settings under `litellm._overrides`), and the catalog\nproviders (`mistral`, `xai`, `huggingface`, `deepseek`, `cohere`, `groq`) need the\ngeneric flat format — `model` and `modelOptions` directly on this object,\nnever an `openai` or `litellm` block.",
+            "Catalog providers are BYOK-only at run time: the agent saves without a\n`_connectionId`, but its first run fails with 422 `invalid_request` (\"No API\nkey configured for provider …\"). Always attach an HTTP connection to the\nvendor's API (token auth) when the provider is a catalog provider."
           ]
         },
         "model": {
           "type": "string",
-          "description": "Model identifier for a catalog provider (generic flat format) \u2014 for example\n`grok-4.6`. Built-in providers set the model inside their own block\n(`openai.model`, `litellm.model`) instead.",
+          "description": "Model identifier for a catalog provider (generic flat format) — for example\n`grok-4.6`. Built-in providers set the model inside their own block\n(`openai.model`, `litellm.model`) instead.",
           "x-celigo-canon": {
             "decision": "no-enum",
-            "reason": "Open string by design \u2014 the catalog's model list changes without a spec release, and a BYOK connection passes any model string through to the vendor.",
+            "reason": "Open string by design — the catalog's model list changes without a spec release, and a BYOK connection passes any model string through to the vendor.",
             "method": "live-probe",
             "verified": "2026-09-17"
           },
           "x-celigo-ai-guidance": [
-            "Required for every catalog provider \u2014 omitting it or sending an empty string\nfails the save with 422 `missing_required_field`.",
-            "Without a `_connectionId` on the parent import the model must be one the\ncatalog lists for the provider: an unknown id fails the save with 422\n`model_not_found`, a listed-but-disabled id with 422 `model_disabled`. With a\n`_connectionId` (BYOK) any model string saves \u2014 the server does not check it\nagainst the catalog or the vendor."
+            "Required for every catalog provider — omitting it or sending an empty string\nfails the save with 422 `missing_required_field`.",
+            "Without a `_connectionId` on the parent import the model must be one the\ncatalog lists for the provider: an unknown id fails the save with 422\n`model_not_found`, a listed-but-disabled id with 422 `model_disabled`. With a\n`_connectionId` (BYOK) any model string saves — the server does not check it\nagainst the catalog or the vendor."
           ]
         },
         "modelOptions": {
@@ -135,7 +148,12 @@
             },
             "reasoning_effort": {
               "type": "string",
-              "enum": ["low", "medium", "high", "xhigh"],
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
               "x-enumDescriptions": {
                 "low": "Minimal reasoning before answering.",
                 "medium": "Moderate reasoning.",
@@ -152,8 +170,8 @@
             "verified": "2026-09-17"
           },
           "x-celigo-ai-guidance": [
-            "When the model is a catalog entry, the server validates this object against\nthat model's schema and fails the save with 422 `invalid_model_options`\nnaming the key: unknown keys are rejected, `reasoning_effort` must be one of\nthe enum values where the model accepts it at all (xAI's `grok-4.6` does;\nDeepSeek's `deepseek-chat` rejects the key), and numeric bounds apply \u2014\non `grok-4.6`, `temperature` \u2264 2, `topP` \u2264 1, `maxOutputTokens` \u2265 100.",
-            "With a `_connectionId` and a model the catalog does not list, the object is\npassed through unvalidated \u2014 send only options the vendor's API accepts."
+            "When the model is a catalog entry, the server validates this object against\nthat model's schema and fails the save with 422 `invalid_model_options`\nnaming the key: unknown keys are rejected, `reasoning_effort` must be one of\nthe enum values where the model accepts it at all (xAI's `grok-4.6` does;\nDeepSeek's `deepseek-chat` rejects the key), and numeric bounds apply —\non `grok-4.6`, `temperature` ≤ 2, `topP` ≤ 1, `maxOutputTokens` ≥ 100.",
+            "With a `_connectionId` and a model the catalog does not list, the object is\npassed through unvalidated — send only options the vendor's API accepts."
           ]
         },
         "instructions": {
@@ -170,14 +188,17 @@
               "properties": {
                 "type": {
                   "type": "string",
-                  "enum": ["text", "json_schema"],
+                  "enum": [
+                    "text",
+                    "json_schema"
+                  ],
                   "x-enumDescriptions": {
                     "text": "Free-form text.",
                     "json_schema": "Structured JSON conforming to `jsonSchema`."
                   },
                   "description": "Output type.",
                   "x-celigo-ai-guidance": [
-                    "`blob` is not accepted here \u2014 the save fails with 422\n`unsupported_output_format` naming the model (verified on `grok-4.6`)."
+                    "`blob` is not accepted here — the save fails with 422\n`unsupported_output_format` naming the model (verified on `grok-4.6`)."
                   ]
                 },
                 "name": {
@@ -194,7 +215,7 @@
                   "description": "JSON Schema the structured output must conform to, for `json_schema` output.",
                   "x-celigo-canon": {
                     "decision": "no-constraint",
-                    "reason": "User-authored JSON Schema payload \u2014 interiors are freeform by design; do not model keys.",
+                    "reason": "User-authored JSON Schema payload — interiors are freeform by design; do not model keys.",
                     "method": "live-probe",
                     "verified": "2026-09-17"
                   }
@@ -215,7 +236,11 @@
             "properties": {
               "type": {
                 "type": "string",
-                "enum": ["tool", "mcp", "web_search"],
+                "enum": [
+                  "tool",
+                  "mcp",
+                  "web_search"
+                ],
                 "x-enumDescriptions": {
                   "tool": "Reference a reusable Celigo Tool resource.",
                   "mcp": "Connect to an MCP server for additional external tools.",
@@ -249,7 +274,10 @@
                     "type": "array",
                     "description": "Specific tools to allow from the MCP server (all if omitted). Each entry\nis either a plain tool name or an object carrying display metadata.",
                     "items": {
-                      "type": ["string", "object"]
+                      "type": [
+                        "string",
+                        "object"
+                      ]
                     }
                   }
                 }
@@ -273,7 +301,9 @@
             "properties": {
               "type": {
                 "type": "string",
-                "enum": ["mcp"],
+                "enum": [
+                  "mcp"
+                ],
                 "x-enumDescriptions": {
                   "mcp": "Reference prompts exposed by an MCP server."
                 },
@@ -305,14 +335,19 @@
         },
         "resources": {
           "type": "array",
-          "description": "Governed MCP resources \u2014 read-only reference content (policies, schemas, documentation)\npulled from connected MCP servers and made available to the agent as a consistent source\nof truth. Each entry references one MCP connection and the specific resources allowed from it.",
+          "description": "Governed MCP resources — read-only reference content (policies, schemas, documentation)\npulled from connected MCP servers and made available to the agent as a consistent source\nof truth. Each entry references one MCP connection and the specific resources allowed from it.",
           "items": {
             "type": "object",
-            "required": ["type", "mcp"],
+            "required": [
+              "type",
+              "mcp"
+            ],
             "properties": {
               "type": {
                 "type": "string",
-                "enum": ["mcp"],
+                "enum": [
+                  "mcp"
+                ],
                 "x-enumDescriptions": {
                   "mcp": "Reference read-only resources exposed by an MCP server."
                 },
@@ -320,7 +355,10 @@
               },
               "mcp": {
                 "type": "object",
-                "required": ["_mcpConnectionId", "allowedResources"],
+                "required": [
+                  "_mcpConnectionId",
+                  "allowedResources"
+                ],
                 "description": "MCP server resource configuration.",
                 "properties": {
                   "_mcpConnectionId": {
@@ -335,17 +373,24 @@
                     "description": "Resources to expose to the agent from the MCP server. Must contain at least one\nentry; each entry identifies one resource by name and URI.",
                     "items": {
                       "type": "object",
-                      "required": ["name", "uri"],
+                      "required": [
+                        "name",
+                        "uri"
+                      ],
                       "properties": {
                         "name": {
                           "type": "string",
                           "description": "Display name of the MCP resource.",
-                          "examples": ["Data Retention Policy"]
+                          "examples": [
+                            "Data Retention Policy"
+                          ]
                         },
                         "uri": {
                           "type": "string",
                           "description": "URI that identifies the resource on the MCP server.",
-                          "examples": ["resource://policies/data-retention"]
+                          "examples": [
+                            "resource://policies/data-retention"
+                          ]
                         }
                       }
                     }
@@ -358,7 +403,10 @@
         "openai": {
           "type": "object",
           "description": "OpenAI-specific configuration. Used when `provider` is \"openai\".\n",
-          "required": ["model", "instructions"],
+          "required": [
+            "model",
+            "instructions"
+          ],
           "properties": {
             "instructions": {
               "type": "string",
@@ -371,7 +419,7 @@
             },
             "model": {
               "type": "string",
-              "description": "OpenAI model identifier. Open string (not an enum) \u2014 model names change frequently.",
+              "description": "OpenAI model identifier. Open string (not an enum) — model names change frequently.",
               "examples": [
                 "gpt-5.4",
                 "gpt-5.4-pro",
@@ -383,19 +431,19 @@
               "x-celigo-ui-override": "Required by the AI agent configuration form. Encoded here to mirror the form so builders produce connectable configurations.",
               "x-celigo-canon": {
                 "decision": "no-enum",
-                "reason": "Deliberately an open string \u2014 model names churn faster than the spec.",
+                "reason": "Deliberately an open string — model names churn faster than the spec.",
                 "method": "full-population",
                 "verified": "2026-07-03"
               },
               "x-celigo-ai-guidance": [
-                "With platform-managed credentials (no `_connectionId` on the parent\nimport), the model must be one the platform hosts. The save does not\ncheck this \u2014 an unlisted model saves, and the agent's first run fails\nwith 422 `invalid_model`, whose message lists the hosted models. A\nBYOK connection bypasses the hosted list and the model string is\npassed through to the provider as-is."
+                "With platform-managed credentials (no `_connectionId` on the parent\nimport), the model must be one the platform hosts. The save does not\ncheck this — an unlisted model saves, and the agent's first run fails\nwith 422 `invalid_model`, whose message lists the hosted models. A\nBYOK connection bypasses the hosted list and the model string is\npassed through to the provider as-is."
               ]
             },
             "reasoning": {
               "type": "object",
               "description": "Controls depth of reasoning for complex tasks.",
               "x-celigo-ai-guidance": [
-                "Supported on reasoning-capable OpenAI models only (currently the GPT-5 family and the o-series).\nSetting `reasoning` on a non-reasoning model (e.g.\n`gpt-4.1-mini`) is rejected by the provider at runtime \u2014 omit the field on those models."
+                "Supported on reasoning-capable OpenAI models only (currently the GPT-5 family and the o-series).\nSetting `reasoning` on a non-reasoning model (e.g.\n`gpt-4.1-mini`) is rejected by the provider at runtime — omit the field on those models."
               ],
               "properties": {
                 "effort": {
@@ -420,13 +468,17 @@
                   },
                   "description": "How much reasoning effort the model should invest",
                   "x-celigo-ai-guidance": [
-                    "How much reasoning effort the model should invest.\nReasoning- capable models only \u2014 see `reasoning` for the gating rule.",
+                    "How much reasoning effort the model should invest.\nReasoning- capable models only — see `reasoning` for the gating rule.",
                     "Any other value fails the save with 422 `enum` on `aiAgent.openai.reasoning.effort`."
                   ]
                 },
                 "summary": {
                   "type": "string",
-                  "enum": ["concise", "auto", "detailed"],
+                  "enum": [
+                    "concise",
+                    "auto",
+                    "detailed"
+                  ],
                   "x-enumDescriptions": {
                     "concise": "Brief, high-level reasoning summary.",
                     "auto": "Let the model decide the appropriate level of detail.",
@@ -434,7 +486,7 @@
                   },
                   "description": "Level of detail in reasoning summaries",
                   "x-celigo-ai-guidance": [
-                    "Level of detail in reasoning summaries.\nReasoning-capable models only \u2014 see `reasoning` for the gating rule."
+                    "Level of detail in reasoning summaries.\nReasoning-capable models only — see `reasoning` for the gating rule."
                   ]
                 }
               }
@@ -466,7 +518,11 @@
             },
             "serviceTier": {
               "type": "string",
-              "enum": ["auto", "default", "priority"],
+              "enum": [
+                "auto",
+                "default",
+                "priority"
+              ],
               "x-enumDescriptions": {
                 "auto": "Let OpenAI automatically select the appropriate service tier.",
                 "default": "Standard service tier with normal rate limits and latency.",
@@ -488,7 +544,11 @@
                   "properties": {
                     "type": {
                       "type": "string",
-                      "enum": ["text", "json_schema", "blob"],
+                      "enum": [
+                        "text",
+                        "json_schema",
+                        "blob"
+                      ],
                       "x-enumDescriptions": {
                         "text": "Free-form text response from the model.",
                         "json_schema": "Structured JSON output conforming to a defined schema.",
@@ -499,12 +559,15 @@
                     },
                     "schemaMode": {
                       "type": "string",
-                      "enum": ["manual", "json"],
+                      "enum": [
+                        "manual",
+                        "json"
+                      ],
                       "x-enumDescriptions": {
                         "manual": "The schema was built field-by-field in the visual editor.",
                         "json": "The schema was pasted or edited as raw JSON."
                       },
-                      "description": "How the structured-output schema was authored in the UI.\nEditor state only \u2014 it does not change how `jsonSchema` is\nsent to the provider."
+                      "description": "How the structured-output schema was authored in the UI.\nEditor state only — it does not change how `jsonSchema` is\nsent to the provider."
                     },
                     "name": {
                       "type": "string",
@@ -512,7 +575,7 @@
                       "x-celigo-ui-override": "Required by the AI agent form when output format type is json_schema. Encoded here to mirror the form so builders produce connectable configurations.",
                       "x-celigo-canon": {
                         "decision": "no-enum",
-                        "reason": "Free-form user-chosen format name \u2014 no vocabulary to encode.",
+                        "reason": "Free-form user-chosen format name — no vocabulary to encode.",
                         "method": "full-population",
                         "verified": "2026-07-04"
                       }
@@ -556,7 +619,7 @@
                           "description": "JSON Schema definitions for each field the structured output may contain.",
                           "x-celigo-canon": {
                             "decision": "no-constraint",
-                            "reason": "User-authored JSON Schema payload \u2014 interiors are freeform by design; do not model keys.",
+                            "reason": "User-authored JSON Schema payload — interiors are freeform by design; do not model keys.",
                             "method": "full-population",
                             "verified": "2026-07-03"
                           }
@@ -578,7 +641,7 @@
                       "type": "object",
                       "readOnly": true,
                       "additionalProperties": true,
-                      "description": "Server-written copy of `jsonSchema`, returned whenever `jsonSchema` is set \u2014 on\nAI agent imports and on guardrail agents alike. Send `jsonSchema`, not this field."
+                      "description": "Server-written copy of `jsonSchema`, returned whenever `jsonSchema` is set — on\nAI agent imports and on guardrail agents alike. Send `jsonSchema`, not this field."
                     }
                   },
                   "if": {
@@ -587,15 +650,24 @@
                         "const": "json_schema"
                       }
                     },
-                    "required": ["type"]
+                    "required": [
+                      "type"
+                    ]
                   },
                   "then": {
-                    "required": ["name", "jsonSchema"]
+                    "required": [
+                      "name",
+                      "jsonSchema"
+                    ]
                   }
                 },
                 "verbose": {
                   "type": "string",
-                  "enum": ["low", "medium", "high"],
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high"
+                  ],
                   "x-enumDescriptions": {
                     "low": "Minimal detail in the model's response.",
                     "medium": "Moderate detail in the model's response, the default level.",
@@ -604,7 +676,7 @@
                   "default": "medium",
                   "description": "Level of detail in the model's response",
                   "x-celigo-ai-guidance": [
-                    "Supported on the GPT-5 family only. Other OpenAI models (e.g.\n`gpt-4.1`, `gpt-4.1-mini`,\n`gpt-4.1-nano`) accept only `medium` (the no-op default) \u2014 `low` and `high` are\nrejected by the provider at runtime.\nOmit the field entirely on non-GPT-5 models rather than relying on the default."
+                    "Supported on the GPT-5 family only. Other OpenAI models (e.g.\n`gpt-4.1`, `gpt-4.1-mini`,\n`gpt-4.1-nano`) accept only `medium` (the no-op default) — `low` and `high` are\nrejected by the provider at runtime.\nOmit the field entirely on non-GPT-5 models rather than relying on the default."
                   ]
                 }
               }
@@ -631,7 +703,7 @@
                       "code_execution": "Enable OpenAI's built-in code-execution tool; carries no configuration block, send `{type: code_execution}` only",
                       "tool": "Reference a reusable Celigo Tool resource."
                     },
-                    "description": "Type of tool. Every type except `code_execution` is configured through the\nsibling object of the same name; OpenAI spells this one `code_execution`, while\nthe Gemini and Anthropic overrides spell theirs `codeExecution` \u2014 the other spelling\nfails with 422 `enum`."
+                    "description": "Type of tool. Every type except `code_execution` is configured through the\nsibling object of the same name; OpenAI spells this one `code_execution`, while\nthe Gemini and Anthropic overrides spell theirs `codeExecution` — the other spelling\nfails with 422 `enum`."
                   },
                   "webSearch": {
                     "type": "object",
@@ -644,7 +716,10 @@
                       "background": {
                         "type": "string",
                         "description": "Controls whether generated images have a transparent or opaque background; use transparent only with output formats that support it (png, webp).",
-                        "enum": ["transparent", "opaque"],
+                        "enum": [
+                          "transparent",
+                          "opaque"
+                        ],
                         "x-enumDescriptions": {
                           "transparent": "Generate an image with a transparent background.",
                           "opaque": "Generate an image with a solid, non-transparent background."
@@ -653,7 +728,11 @@
                       "quality": {
                         "type": "string",
                         "description": "Rendering quality of generated images, trading detail for generation speed and file size.",
-                        "enum": ["low", "medium", "high"],
+                        "enum": [
+                          "low",
+                          "medium",
+                          "high"
+                        ],
                         "x-enumDescriptions": {
                           "low": "Lower quality for faster generation and smaller file size.",
                           "medium": "Balanced quality and generation speed.",
@@ -663,7 +742,11 @@
                       "size": {
                         "type": "string",
                         "description": "Pixel dimensions of generated images; choose square, portrait, or landscape to match the intended use.",
-                        "enum": ["1024x1024", "1024x1536", "1536x1024"],
+                        "enum": [
+                          "1024x1024",
+                          "1024x1536",
+                          "1536x1024"
+                        ],
                         "x-enumDescriptions": {
                           "1024x1024": "Square image at 1024 by 1024 pixels.",
                           "1024x1536": "Portrait image at 1024 by 1536 pixels.",
@@ -673,7 +756,11 @@
                       "outputFormat": {
                         "type": "string",
                         "description": "File format of generated images; use png or webp when transparency is needed.",
-                        "enum": ["png", "webp", "jpeg"],
+                        "enum": [
+                          "png",
+                          "webp",
+                          "jpeg"
+                        ],
                         "x-enumDescriptions": {
                           "png": "PNG format with lossless compression, supports transparency.",
                           "webp": "WebP format with efficient compression for web use.",
@@ -696,7 +783,10 @@
                         "type": "array",
                         "description": "Specific tools to allow from the MCP server (all if\nomitted). Each entry is either a plain tool name (legacy\nform) or an object carrying display metadata.",
                         "items": {
-                          "type": ["string", "object"],
+                          "type": [
+                            "string",
+                            "object"
+                          ],
                           "properties": {
                             "name": {
                               "type": "string",
@@ -714,9 +804,11 @@
                               "description": "Display description shown for the tool."
                             }
                           },
-                          "required": ["name"],
+                          "required": [
+                            "name"
+                          ],
                           "x-celigo-ai-guidance": [
-                            "Object entries accept only name/title/description \u2014 any\nother key fails validation with \"unknown field(s)\", and\nan object without a non-empty name fails with a\nmissing-required-field error. String entries are the\nlegacy form and stay valid."
+                            "Object entries accept only name/title/description — any\nother key fails validation with \"unknown field(s)\", and\nan object without a non-empty name fails with a\nmissing-required-field error. String entries are the\nlegacy form and stay valid."
                           ]
                         }
                       },
@@ -747,8 +839,13 @@
                             "type": "array",
                             "description": "Remaps the tool's abstract connections for this agent. Each entry pairs\nthe tool's abstract connection placeholder (`_abstractId`) with the\nconcrete connection (`_id`) to use for this agent; entries without\n`_id` keep the tool's own default connection.\n",
                             "items": {
-                              "type": ["object", "null"],
-                              "required": ["_abstractId"],
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "required": [
+                                "_abstractId"
+                              ],
                               "properties": {
                                 "_abstractId": {
                                   "type": "string",
@@ -779,7 +876,9 @@
                 "properties": {
                   "type": {
                     "type": "string",
-                    "enum": ["mcp"],
+                    "enum": [
+                      "mcp"
+                    ],
                     "x-enumDescriptions": {
                       "mcp": "Connect to an MCP server to use its exposed prompts."
                     },
@@ -828,13 +927,13 @@
               ],
               "x-celigo-canon": {
                 "decision": "no-enum",
-                "reason": "Deliberately an open string \u2014 model names churn faster than the spec.",
+                "reason": "Deliberately an open string — model names churn faster than the spec.",
                 "method": "full-population",
                 "verified": "2026-07-03"
               },
               "x-celigo-ui-override": "Required by the AI agent configuration form. Encoded here to mirror the form so builders produce connectable configurations.",
               "x-celigo-ai-guidance": [
-                "With platform-managed credentials (no `_connectionId` on the parent\nimport), the model must be one the platform hosts for the provider \u2014\nGemini and Anthropic Claude both have a hosted list. The save does not\ncheck this \u2014 an unlisted model saves, and the agent's first run fails\nwith 422 `invalid_model`, whose message lists the hosted models."
+                "With platform-managed credentials (no `_connectionId` on the parent\nimport), the model must be one the platform hosts for the provider —\nGemini and Anthropic Claude both have a hosted list. The save does not\ncheck this — an unlisted model saves, and the agent's first run fails\nwith 422 `invalid_model`, whose message lists the hosted models."
               ]
             },
             "temperature": {
@@ -843,7 +942,7 @@
               "maximum": 2,
               "description": "Sampling temperature",
               "x-celigo-ai-guidance": [
-                "When `provider` is \"anthropic\", the value must be between 0 and 1 \u2014 a higher value\nfails the save with 422 `invalid_field_value`. Gemini accepts the full 0-2 range."
+                "When `provider` is \"anthropic\", the value must be between 0 and 1 — a higher value\nfails the save with 422 `invalid_field_value`. Gemini accepts the full 0-2 range."
               ]
             },
             "maxCompletionTokens": {
@@ -867,13 +966,17 @@
               "type": "object",
               "description": "Output format configuration",
               "x-celigo-ai-guidance": [
-                "When `provider` is \"anthropic\", `type` must be \"text\" or \"json_schema\" \u2014 \"blob\" is\nrejected with 422 `invalid_response_format`. As with the other providers, \"json_schema\"\nrequires `name` and `jsonSchema`."
+                "When `provider` is \"anthropic\", `type` must be \"text\" or \"json_schema\" — \"blob\" is\nrejected with 422 `invalid_response_format`. As with the other providers, \"json_schema\"\nrequires `name` and `jsonSchema`."
               ],
               "properties": {
                 "type": {
                   "type": "string",
                   "description": "Output format type.",
-                  "enum": ["text", "json_schema", "blob"],
+                  "enum": [
+                    "text",
+                    "json_schema",
+                    "blob"
+                  ],
                   "x-enumDescriptions": {
                     "text": "Free-form text response from the model.",
                     "json_schema": "Structured JSON output conforming to a defined schema.",
@@ -883,12 +986,15 @@
                 },
                 "schemaMode": {
                   "type": "string",
-                  "enum": ["manual", "json"],
+                  "enum": [
+                    "manual",
+                    "json"
+                  ],
                   "x-enumDescriptions": {
                     "manual": "The schema was built field-by-field in the visual editor.",
                     "json": "The schema was pasted or edited as raw JSON."
                   },
-                  "description": "How the structured-output schema was authored in the UI. Editor\nstate only \u2014 it does not change how `jsonSchema` is sent to the\nprovider."
+                  "description": "How the structured-output schema was authored in the UI. Editor\nstate only — it does not change how `jsonSchema` is sent to the\nprovider."
                 },
                 "name": {
                   "type": "string",
@@ -950,10 +1056,15 @@
                     "const": "json_schema"
                   }
                 },
-                "required": ["type"]
+                "required": [
+                  "type"
+                ]
               },
               "then": {
-                "required": ["name", "jsonSchema"]
+                "required": [
+                  "name",
+                  "jsonSchema"
+                ]
               }
             },
             "_overrides": {
@@ -963,7 +1074,9 @@
                 "gemini": {
                   "type": "object",
                   "description": "Gemini-specific configuration overrides.\n",
-                  "required": ["systemInstruction"],
+                  "required": [
+                    "systemInstruction"
+                  ],
                   "properties": {
                     "systemInstruction": {
                       "type": "string",
@@ -995,7 +1108,7 @@
                               "mcp": "Connect to an MCP server for additional external tools.",
                               "tool": "Reference a reusable Celigo Tool resource."
                             },
-                            "description": "Type of Gemini tool. `codeExecution` is the Gemini spelling \u2014 `code_execution`\nfails with 422 `enum`."
+                            "description": "Type of Gemini tool. `codeExecution` is the Gemini spelling — `code_execution`\nfails with 422 `enum`."
                           },
                           "googleSearch": {
                             "type": "object",
@@ -1030,9 +1143,12 @@
                               },
                               "allowedTools": {
                                 "type": "array",
-                                "description": "Specific tools to allow from the MCP server (all if\nomitted). Each entry is either a plain tool name\n(legacy form) or an object carrying display metadata\n\u2014 same contract as the OpenAI `allowedTools`.",
+                                "description": "Specific tools to allow from the MCP server (all if\nomitted). Each entry is either a plain tool name\n(legacy form) or an object carrying display metadata\n— same contract as the OpenAI `allowedTools`.",
                                 "items": {
-                                  "type": ["string", "object"],
+                                  "type": [
+                                    "string",
+                                    "object"
+                                  ],
                                   "properties": {
                                     "name": {
                                       "type": "string",
@@ -1050,7 +1166,9 @@
                                       "description": "Display description shown for the tool."
                                     }
                                   },
-                                  "required": ["name"]
+                                  "required": [
+                                    "name"
+                                  ]
                                 }
                               },
                               "allowedPrompts": {
@@ -1080,8 +1198,13 @@
                                     "type": "array",
                                     "description": "Remaps the tool's abstract connections for this agent. Each entry\npairs the tool's abstract connection placeholder (`_abstractId`)\nwith the concrete connection (`_id`) to use for this agent;\nentries without `_id` keep the tool's own default connection.\n",
                                     "items": {
-                                      "type": ["object", "null"],
-                                      "required": ["_abstractId"],
+                                      "type": [
+                                        "object",
+                                        "null"
+                                      ],
+                                      "required": [
+                                        "_abstractId"
+                                      ],
                                       "properties": {
                                         "_abstractId": {
                                           "type": "string",
@@ -1112,7 +1235,9 @@
                         "properties": {
                           "type": {
                             "type": "string",
-                            "enum": ["mcp"],
+                            "enum": [
+                              "mcp"
+                            ],
                             "x-enumDescriptions": {
                               "mcp": "Connect to an MCP server to use its exposed prompts."
                             },
@@ -1147,17 +1272,22 @@
                       "type": "array",
                       "description": "Response output modalities",
                       "x-celigo-ai-guidance": [
-                        "`[\"image\"]` requires an image-capable Gemini model (currently `gemini-2.5-flash-image`).\nSelecting it on a text-only model is rejected by the provider \u2014 pair image\noutput with the right model or omit."
+                        "`[\"image\"]` requires an image-capable Gemini model (currently `gemini-2.5-flash-image`).\nSelecting it on a text-only model is rejected by the provider — pair image\noutput with the right model or omit."
                       ],
                       "items": {
                         "type": "string",
-                        "enum": ["text", "image"],
+                        "enum": [
+                          "text",
+                          "image"
+                        ],
                         "x-enumDescriptions": {
                           "text": "Generate text content in the response.",
                           "image": "Generate image content in the response."
                         }
                       },
-                      "default": ["text"]
+                      "default": [
+                        "text"
+                      ]
                     },
                     "topK": {
                       "type": "number",
@@ -1167,7 +1297,7 @@
                       "type": "object",
                       "description": "Controls Gemini's extended thinking capabilities",
                       "x-celigo-ai-guidance": [
-                        "Supported on reasoning-capable Gemini models only (currently `gemini-2.5-pro`\nand `gemini-2.5-flash`).\nSetting `thinkingConfig` on a non-thinking model (e.g.\n`gemini-2.5-flash-lite`,\n`gemini-2.5-flash-image`) is rejected by the provider at runtime \u2014 omit the\nfield on those models."
+                        "Supported on reasoning-capable Gemini models only (currently `gemini-2.5-pro`\nand `gemini-2.5-flash`).\nSetting `thinkingConfig` on a non-thinking model (e.g.\n`gemini-2.5-flash-lite`,\n`gemini-2.5-flash-image`) is rejected by the provider at runtime — omit the\nfield on those models."
                       ],
                       "properties": {
                         "includeThoughts": {
@@ -1186,7 +1316,12 @@
                         "thinkingLevel": {
                           "type": "string",
                           "description": "Controls how much thinking effort the model applies; use higher levels for complex, multi-step tasks at the cost of latency and tokens.",
-                          "enum": ["minimal", "low", "medium", "high"],
+                          "enum": [
+                            "minimal",
+                            "low",
+                            "medium",
+                            "high"
+                          ],
                           "x-enumDescriptions": {
                             "minimal": "Least thinking effort for simple tasks.",
                             "low": "Light thinking for moderately simple tasks.",
@@ -1231,7 +1366,11 @@
                         "imageSize": {
                           "type": "string",
                           "description": "Output resolution of generated images; higher resolutions increase detail and file size.",
-                          "enum": ["1K", "2K", "4K"],
+                          "enum": [
+                            "1K",
+                            "2K",
+                            "4K"
+                          ],
                           "x-enumDescriptions": {
                             "1K": "Standard resolution output around 1024 pixels.",
                             "2K": "High resolution output around 2048 pixels.",
@@ -1242,7 +1381,11 @@
                     },
                     "mediaResolution": {
                       "type": "string",
-                      "enum": ["low", "medium", "high"],
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high"
+                      ],
                       "x-enumDescriptions": {
                         "low": "Low resolution for faster processing and reduced token usage.",
                         "medium": "Balanced resolution for typical media processing.",
@@ -1255,7 +1398,9 @@
                 "anthropic": {
                   "type": "object",
                   "description": "Claude-specific configuration overrides. Used when `provider` is \"anthropic\".\n",
-                  "required": ["systemInstruction"],
+                  "required": [
+                    "systemInstruction"
+                  ],
                   "properties": {
                     "systemInstruction": {
                       "type": "string",
@@ -1274,7 +1419,11 @@
                       "properties": {
                         "type": {
                           "type": "string",
-                          "enum": ["enabled", "disabled", "adaptive"],
+                          "enum": [
+                            "enabled",
+                            "disabled",
+                            "adaptive"
+                          ],
                           "x-enumDescriptions": {
                             "enabled": "Turn on extended thinking with an explicit token budget.",
                             "disabled": "Turn off extended thinking.",
@@ -1286,12 +1435,15 @@
                         "budgetTokens": {
                           "type": "number",
                           "minimum": 1024,
-                          "description": "Maximum tokens allocated for thinking. Required when `type` is \"enabled\" \u2014\nomitting it fails the save with 422 `invalid_thinking_config`.",
+                          "description": "Maximum tokens allocated for thinking. Required when `type` is \"enabled\" —\nomitting it fails the save with 422 `invalid_thinking_config`.",
                           "x-celigo-ui-override": "Required by the AI agent form when thinkingConfig.type is \"enabled\". Encoded here to mirror the form so builders produce connectable configurations."
                         },
                         "display": {
                           "type": "string",
-                          "enum": ["summarized", "omitted"],
+                          "enum": [
+                            "summarized",
+                            "omitted"
+                          ],
                           "x-enumDescriptions": {
                             "summarized": "Include a summarized view of the model's thinking in the response.",
                             "omitted": "Exclude the model's thinking from the response."
@@ -1301,7 +1453,13 @@
                         },
                         "effort": {
                           "type": "string",
-                          "enum": ["low", "medium", "high", "xhigh", "max"],
+                          "enum": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                          ],
                           "x-enumDescriptions": {
                             "low": "Light thinking effort for moderately simple tasks.",
                             "medium": "Balanced thinking effort for typical tasks.",
@@ -1318,15 +1476,22 @@
                             "const": "enabled"
                           }
                         },
-                        "required": ["type"]
+                        "required": [
+                          "type"
+                        ]
                       },
                       "then": {
-                        "required": ["budgetTokens"]
+                        "required": [
+                          "budgetTokens"
+                        ]
                       }
                     },
                     "serviceTier": {
                       "type": "string",
-                      "enum": ["auto", "standard_only"],
+                      "enum": [
+                        "auto",
+                        "standard_only"
+                      ],
                       "x-enumDescriptions": {
                         "auto": "Let Anthropic select the appropriate service tier.",
                         "standard_only": "Restrict processing to the standard service tier."
@@ -1354,7 +1519,7 @@
                               "webSearch": "Search the web for real-time information.",
                               "codeExecution": "Enable Anthropic's built-in code-execution tool; carries no configuration block, send `{type: codeExecution}` only"
                             },
-                            "description": "Type of Claude tool. `codeExecution` is the Anthropic spelling \u2014 `code_execution`\nfails with 422 `enum`."
+                            "description": "Type of Claude tool. `codeExecution` is the Anthropic spelling — `code_execution`\nfails with 422 `enum`."
                           },
                           "tool": {
                             "type": "object",
@@ -1374,8 +1539,13 @@
                                     "type": "array",
                                     "description": "Remaps the tool's abstract connections for this agent. Each entry\npairs the tool's abstract connection placeholder (`_abstractId`)\nwith the concrete connection (`_id`) to use for this agent;\nentries without `_id` keep the tool's own default connection.\n",
                                     "items": {
-                                      "type": ["object", "null"],
-                                      "required": ["_abstractId"],
+                                      "type": [
+                                        "object",
+                                        "null"
+                                      ],
+                                      "required": [
+                                        "_abstractId"
+                                      ],
                                       "properties": {
                                         "_abstractId": {
                                           "type": "string",
@@ -1407,7 +1577,7 @@
                               },
                               "allowedTools": {
                                 "type": "array",
-                                "description": "Specific tools to allow from the MCP server (all if omitted). Each\nentry is either a plain tool name or an object carrying display\nmetadata \u2014 same contract as the OpenAI and Gemini `allowedTools`.",
+                                "description": "Specific tools to allow from the MCP server (all if omitted). Each\nentry is either a plain tool name or an object carrying display\nmetadata — same contract as the OpenAI and Gemini `allowedTools`.",
                                 "items": {
                                   "oneOf": [
                                     {
@@ -1418,7 +1588,9 @@
                                     {
                                       "title": "tool",
                                       "type": "object",
-                                      "required": ["name"],
+                                      "required": [
+                                        "name"
+                                      ],
                                       "properties": {
                                         "name": {
                                           "type": "string",
@@ -1440,7 +1612,7 @@
                                   ]
                                 },
                                 "x-celigo-ai-guidance": [
-                                  "Object entries accept only name/title/description \u2014 any other key\nfails the save with 422 `invalid_field_value` (\"unknown field(s): \u2026\"),\nand an object without `name` fails with 422 `missing_required_field`\n(\"Expected field: name to be present.\")."
+                                  "Object entries accept only name/title/description — any other key\nfails the save with 422 `invalid_field_value` (\"unknown field(s): …\"),\nand an object without `name` fails with 422 `missing_required_field`\n(\"Expected field: name to be present.\")."
                                 ],
                                 "examples": [
                                   [
@@ -1459,7 +1631,7 @@
                             "type": "object",
                             "description": "Web search configuration, used when type is \"webSearch\".",
                             "x-celigo-ai-guidance": [
-                              "`allowedDomains` and `blockedDomains` are mutually exclusive \u2014 set at most\none. Sending both fails with 422 `invalid_hosted_tool`.",
+                              "`allowedDomains` and `blockedDomains` are mutually exclusive — set at most\none. Sending both fails with 422 `invalid_hosted_tool`.",
                               "When `userLocation` is present, set at least one of `city`, `country`,\n`region`, or `timezone`; an empty `userLocation` fails with 422\n`missing_required_field`."
                             ],
                             "properties": {
@@ -1467,7 +1639,9 @@
                                 "type": "string",
                                 "pattern": "^\\d{8}$",
                                 "description": "Anthropic web search tool version (YYYYMMDD). Selects the tool version sent\non the wire; unsupported versions surface as an Anthropic 400.",
-                                "examples": ["20250305"]
+                                "examples": [
+                                  "20250305"
+                                ]
                               },
                               "allowedDomains": {
                                 "type": "array",
@@ -1489,7 +1663,9 @@
                                 "properties": {
                                   "type": {
                                     "type": "string",
-                                    "enum": ["approximate"],
+                                    "enum": [
+                                      "approximate"
+                                    ],
                                     "x-enumDescriptions": {
                                       "approximate": "Localize results to an approximate user location."
                                     },
@@ -1530,7 +1706,9 @@
                         "properties": {
                           "type": {
                             "type": "string",
-                            "enum": ["mcp"],
+                            "enum": [
+                              "mcp"
+                            ],
                             "x-enumDescriptions": {
                               "mcp": "Connect to an MCP server to use its exposed prompts."
                             },
@@ -1574,13 +1752,20 @@
             "const": "openai"
           }
         },
-        "required": ["provider"]
+        "required": [
+          "provider"
+        ]
       },
       "then": {
-        "required": ["openai"],
+        "required": [
+          "openai"
+        ],
         "properties": {
           "openai": {
-            "required": ["model", "instructions"]
+            "required": [
+              "model",
+              "instructions"
+            ]
           }
         }
       },
@@ -1588,16 +1773,25 @@
         "if": {
           "properties": {
             "provider": {
-              "enum": ["gemini", "anthropic"]
+              "enum": [
+                "gemini",
+                "anthropic"
+              ]
             }
           },
-          "required": ["provider"]
+          "required": [
+            "provider"
+          ]
         },
         "then": {
-          "required": ["litellm"],
+          "required": [
+            "litellm"
+          ],
           "properties": {
             "litellm": {
-              "required": ["model"]
+              "required": [
+                "model"
+              ]
             }
           }
         },
@@ -1615,10 +1809,14 @@
                 ]
               }
             },
-            "required": ["provider"]
+            "required": [
+              "provider"
+            ]
           },
           "then": {
-            "required": ["model"]
+            "required": [
+              "model"
+            ]
           }
         }
       }
@@ -1626,125 +1824,17 @@
     "mappings": {
       "x-celigo-canon": {
         "decision": "not-required",
-        "reason": "Do not add mappings to the required list \u2014 universal presence on recent docs is server-written; a create without it succeeds (accept-and-normalize).",
+        "reason": "Do not add mappings to the required list — universal presence on recent docs is server-written; a create without it succeeds (accept-and-normalize).",
         "method": "live-probe",
         "verified": "2026-07-03"
       }
     },
-    "responseMapping": {
-      "type": "object",
-      "description": "Merges fields from a step's response back onto the in-flight record so\ndownstream steps can read them. Applies to both lookup steps\n(`type: \"export\"`) and import steps (`type: \"import\"`); without it, the\nstep's response is discarded after the call.\n\n`fields` and `lists` are plain arrays \u2014 exactly the shape GET returns.\n\nExtract paths do NOT read the raw application response \u2014 the platform\nwraps every response in a canonical per-record envelope first, and\nextracts evaluate against that envelope:\n\n- **Lookup steps**: `{\"statusCode\": 200, \"data\": [<result records>],\n  \"errors\": []}` \u2014 `data` holds the records the lookup returned, so\n  extracts must start from it: `data[0].name` copies a field of the\n  first result, `data` copies the whole result array. A bare\n  result-record field name (e.g. `name`) resolves to nothing and merges\n  nothing.\n- **Import steps**: `{\"id\": \"<destination record id>\", \"statusCode\": 200,\n  \"ignored\": false, \"errors\": [], \"_json\": <raw destination response>}` \u2014\n  use `id` for the destination-assigned id and `_json.<path>` for fields\n  inside the destination's response body. The full envelope (including\n  `id`) is present on real runs and in flow-builder previews; flow TEST\n  runs never execute imports, and their mock-built envelope carries no\n  `id` \u2014 an `extract: \"id\"` merges nothing in a test run even though it\n  works on real runs.\n",
-      "x-celigo-ai-guidance": [
-        "Send `fields` and `lists` as bare arrays, exactly as GET returns them.\nNever wrap either in an object (e.g. `\"fields\": {\"type\": [...]}`): the\nAPI does not reject that shape \u2014 it returns 200 and silently persists\n`fields: [null]` / `lists: [{\"fields\": []}]`, erasing the step's\nresponse mappings.",
-        "responseMapping is fully replaced on PUT: omitting it resets the step\nto empty `{\"fields\": [], \"lists\": []}`. Always send the complete\nintended mapping for every step.",
-        "To carry several lookup results onto the record, use `extract: \"data\"`\n(the whole result array) or a `lists` entry whose extracts use\n`data[*].x` \u2014 never `data[*].x` in `fields[].extract`, which merges\nnothing: the record simply never gains the field."
-      ],
-      "examples": [
-        {
-          "fields": [
-            {
-              "extract": "id",
-              "generate": "ContactId"
-            }
-          ],
-          "lists": []
-        },
-        {
-          "fields": [
-            {
-              "extract": "data[0].customer.name",
-              "generate": "customerName"
-            }
-          ],
-          "lists": [
-            {
-              "generate": "matchedOrders",
-              "fields": [
-                {
-                  "extract": "data[*].id",
-                  "generate": "orderId"
-                },
-                {
-                  "extract": "data[*].total",
-                  "generate": "amount"
-                }
-              ]
-            }
-          ]
-        }
-      ],
-      "properties": {
-        "fields": {
-          "type": "array",
-          "description": "Field mappings that copy individual values from the response\nenvelope onto the in-flight record.\n",
-          "items": {
-            "type": "object",
-            "properties": {
-              "extract": {
-                "type": "string",
-                "description": "Path within the canonical response envelope to copy the value\nfrom. For lookup steps, paths start from the envelope's `data`\narray (`data[0].x` and `data.0.x` are equivalent; `data` alone\ncopies every result); for import steps, use the envelope fields\n`id`, `statusCode`, `ignored`, or `_json.<path>` for the raw\nresponse body. Paths that skip the envelope (bare response\nfield names) resolve to nothing, and a `[*]` wildcard is not\nhonored here \u2014 `data[*].x` merges nothing; iterate arrays with\n`lists` instead.\n",
-                "examples": [
-                  "data[0].customer.name",
-                  "data.0.fields.Product Name",
-                  "data",
-                  "id",
-                  "_json.orderNumber"
-                ]
-              },
-              "generate": {
-                "type": "string",
-                "description": "Field path on the in-flight record where the extracted value\nis stored, using dot notation for nesting. Downstream steps\nread the value at this path.\n",
-                "examples": [
-                  "customerName",
-                  "supplierDetails.supplierName",
-                  "netsuite_order_id"
-                ]
-              }
-            }
-          }
-        },
-        "lists": {
-          "type": "array",
-          "description": "Array mappings that build a target array on the in-flight record\nfrom an array inside the response envelope \u2014 one output item per\nelement of the array the item extracts mark with `[*]` (`data[*].x`\nfor lookups, `_json.<arrayPath>[*].x` for imports); an empty source\narray yields an empty target array. Not needed for one-to-many\n(fan-out) merge-back, which uses plain field mappings.\n",
-          "items": {
-            "type": "object",
-            "properties": {
-              "generate": {
-                "type": "string",
-                "description": "Array field created on the in-flight record to hold the\nmapped items.\n",
-                "examples": ["orderItems", "addresses", "contacts"]
-              },
-              "fields": {
-                "type": "array",
-                "description": "Field mappings applied to each item of the source array to\nproduce the corresponding target-array item.\n",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "extract": {
-                      "type": "string",
-                      "description": "Full envelope path to the source value, with `[*]`\nmarking the array to iterate \u2014 `data[*].productId` for a\nlookup, `_json.items[*].sku` for an import. A path without\n`[*]` (e.g. `statusCode`) repeats the same envelope value\non every item; an item-relative name (`productId`)\nresolves to nothing and produces empty objects.\n",
-                      "examples": [
-                        "data[*].productId",
-                        "data[*].quantity",
-                        "_json.items[*].sku"
-                      ]
-                    },
-                    "generate": {
-                      "type": "string",
-                      "description": "Target field within each mapped array item.",
-                      "examples": ["itemId", "qty", "unitPrice"]
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "inputContext": {
       "type": "string",
-      "enum": ["record", "envelope"],
+      "enum": [
+        "record",
+        "envelope"
+      ],
       "x-enumDescriptions": {
         "record": "The agent receives each record directly (default behavior).",
         "envelope": "The agent receives records wrapped in an envelope with metadata."
@@ -1752,24 +1842,32 @@
       "description": "Selects the data context that `mappings[].extract` evaluates against. With no\nmappings the agent receives the entire record and `inputContext` is moot. `record`\n(the default) extracts against the flat record; `envelope` extracts against the\nruntime envelope, which exposes the record alongside job, settings, and other\nrun-time metadata (`$.record.field`, `$.settings.field`, etc.). Same contract as\nthe import resource's `inputContext`.",
       "x-celigo-canon": {
         "decision": "verified-exact",
-        "reason": "The documented two-value enum stands \u2014 production uniformity on record is usage, not a contract; do not freeze to a const.",
+        "reason": "The documented two-value enum stands — production uniformity on record is usage, not a contract; do not freeze to a const.",
         "method": "full-population",
         "verified": "2026-07-03"
       }
     },
     "filter": {
-      "x-celigo-agent": ["filter"],
+      "x-celigo-agent": [
+        "filter"
+      ],
       "description": "Filter applied to incoming records before they are sent to the LLM. Records that match\ncontinue through the agent; records that don't are silently dropped.",
       "properties": {
         "type": {
           "type": "string",
           "description": "Determines which filtering mechanism to use. This choice affects which properties\nmust be configured and how filtering logic is implemented.\n\n**Available types**\n\n**Rule-Based Filtering (`\"expression\"`)**\n- **Required Config**: The `expression` object with rule definitions\n- **Behavior**: Evaluates declarative rules against item attributes\n- **Best For**: Common patterns like name matching, date ranges, value limits\n- **Advantages**: Simpler to configure, no custom code required\n\n**Script-Based Filtering (`\"script\"`)**\n- **Required Config**: The `script` object with _scriptId and function\n- **Behavior**: Executes custom JavaScript to determine which items to process\n- **Best For**: Complex conditions, business logic, dynamic criteria\n- **Advantages**: Maximum flexibility, can implement any logic\n\n**Implementation guidance**\n\n1. For standard filtering needs (name, size, date), use `\"expression\"`\n2. For complex logic or conditions not covered by expressions, use `\"script\"`\n3. When selecting a type, you must configure the corresponding object:\n    - `type: \"expression\"` requires the `expression` object\n    - `type: \"script\"` requires the `script` object\n",
-          "enum": ["expression", "script"],
+          "enum": [
+            "expression",
+            "script"
+          ],
           "x-enumDescriptions": {
             "expression": "Rule-based filtering using declarative conditions.",
             "script": "Script-based filtering using custom JavaScript logic."
           },
-          "examples": ["expression", "script"]
+          "examples": [
+            "expression",
+            "script"
+          ]
         },
         "expression": {
           "type": "object",
@@ -1778,11 +1876,15 @@
             "version": {
               "type": "string",
               "description": "Version identifier for the expression format. Currently only version \"1\" is supported.\n\nThis field ensures future compatibility if the expression format evolves. Always set to \"1\"\nfor current implementations.\n",
-              "enum": ["1"],
+              "enum": [
+                "1"
+              ],
               "x-enumDescriptions": {
                 "1": "Current and only supported filter expression version."
               },
-              "examples": ["1"]
+              "examples": [
+                "1"
+              ]
             },
             "rules": {
               "type": "array",
@@ -1834,25 +1936,37 @@
             "function": {
               "type": "string",
               "description": "Name of the function within the script to execute for filtering decisions. This function\nmust exist in the script referenced by _scriptId.\n\n**Function requirements**\n\nThe specified function must:\n- Accept item data as its first parameter\n- Return a boolean value (true to process the item, false to skip it)\n- Handle errors gracefully\n- Execute efficiently (as it may run for many items)\n\n**Function signature**\n\n```javascript\nfunction filterItems(itemData) {\n  // itemData contains properties of the item being evaluated\n  // Custom logic here\n  return true; // or false to skip the item\n}\n```\n\nFor AI agents: Ensure the function name exactly matches a function defined in the\nreferenced script, as mismatches will cause the filter to fail.\n",
-              "examples": ["filterItems", "shouldProcess", "evaluateMatch"]
+              "examples": [
+                "filterItems",
+                "shouldProcess",
+                "evaluateMatch"
+              ]
             }
           }
         }
       }
     },
     "responseTransform": {
-      "x-celigo-agent": ["transform"],
+      "x-celigo-agent": [
+        "transform"
+      ],
       "description": "Transformation that reshapes the LLM's response after records are processed, before the\nresponse is handled by response mappings and downstream steps.",
       "properties": {
         "type": {
           "type": "string",
           "description": "Determines which transformation mechanism to use. This choice affects which properties\nmust be configured and how transformation logic is implemented.\n\n**Available types**\n\n**Rule-Based Transformation (`\"expression\"`)**\n- **Required Config**: The `expression` object with mapping definitions\n- **Behavior**: Applies declarative rules to reshape data\n- **Best For**: Most transformation scenarios from simple to complex\n- **Advantages**: Visual configuration, no coding required\n\n**Script-Based Transformation (`\"script\"`)**\n- **Required Config**: The `script` object with _scriptId and function\n- **Behavior**: Executes custom JavaScript to transform data\n- **Best For**: Extremely complex logic or proprietary algorithms\n- **Advantages**: Maximum flexibility, can implement any logic\n\n**Implementation guidance**\n\n1. For standard data transformations, use `\"expression\"`\n2. For complex logic or specialized processing, use `\"script\"`\n3. When selecting a type, you must configure the corresponding object:\n    - `type: \"expression\"` requires the `expression` object\n    - `type: \"script\"` requires the `script` object\n",
-          "enum": ["expression", "script"],
+          "enum": [
+            "expression",
+            "script"
+          ],
           "x-enumDescriptions": {
             "expression": "Rule-based transformation using declarative mapping definitions.",
             "script": "Script-based transformation using custom JavaScript logic."
           },
-          "examples": ["expression", "script"]
+          "examples": [
+            "expression",
+            "script"
+          ]
         },
         "expression": {
           "type": "object",
@@ -1861,16 +1975,22 @@
             "version": {
               "type": "string",
               "description": "Version of the expression format. Determines which rules\nproperty contains the transformation logic.\n",
-              "enum": ["1", "2"],
+              "enum": [
+                "1",
+                "2"
+              ],
               "x-enumDescriptions": {
                 "1": "Legacy format. Rules are in the `rules` array (array of arrays of extract/generate objects).",
                 "2": "Current format. Rules are in the `rulesTwoDotZero` object with mode, mappings, and lookups."
               },
-              "examples": ["1", "2"]
+              "examples": [
+                "1",
+                "2"
+              ]
             },
             "rules": {
               "type": "array",
-              "description": "Transformation rules for version 1 expressions. An array of\nrule groups; each group is an array of field-mapping objects.\nMost transforms have a single group. Present when `version`\nis `\"1\"`. The output record contains ONLY the generated\nfields \u2014 every unmapped field is dropped (v1 has no\nequivalent of Transform 2.0's `modify` mode), and the\nrecord's trace key does not survive the rebuild.\n",
+              "description": "Transformation rules for version 1 expressions. An array of\nrule groups; each group is an array of field-mapping objects.\nMost transforms have a single group. Present when `version`\nis `\"1\"`. The output record contains ONLY the generated\nfields — every unmapped field is dropped (v1 has no\nequivalent of Transform 2.0's `modify` mode), and the\nrecord's trace key does not survive the rebuild.\n",
               "x-celigo-ai-guidance": [
                 "v1 rules REPLACE the record: a one-field rule group drops\nevery other field, silently breaking downstream filters,\nrouter branch rules, and templates that referenced the\ndropped fields. Either map every field downstream logic\nneeds forward, or author Transform 2.0 with\n``mode: \"modify\"`` instead."
               ],
@@ -1892,7 +2012,10 @@
                       "description": "Auto-generated identifier for this rule, used by the\nUI to track individual rules for editing and reordering.\n"
                     }
                   },
-                  "required": ["extract", "generate"]
+                  "required": [
+                    "extract",
+                    "generate"
+                  ]
                 }
               }
             },
@@ -1903,15 +2026,21 @@
                 "mode": {
                   "type": "string",
                   "description": "Transformation mode that determines how records are handled during processing.\n\n**Available modes**\n\n**Create Mode (`\"create\"`)**\n- **Behavior**: Builds entirely new output records from inputs\n- **Use When**: Output structure differs significantly from input\n- **Advantage**: Clean slate approach, no field inheritance\n\n**Modify Mode (`\"modify\"`)**\n- **Behavior**: Makes targeted edits to existing records\n- **Use When**: Output structure should remain similar to input\n- **Advantage**: Preserves unmapped fields from the original record\n",
-                  "enum": ["create", "modify"],
+                  "enum": [
+                    "create",
+                    "modify"
+                  ],
                   "x-enumDescriptions": {
                     "create": "Builds entirely new output records from inputs, ignoring unmapped fields.",
                     "modify": "Makes targeted edits to existing records, preserving unmapped fields."
                   },
                   "x-celigo-ai-guidance": [
-                    "On a grouped record (the export groups rows, so the record is an\narray) only `create` can author output \u2014 build it from the rows with\n`$[0].field`, `$[*].field`, or a `buildArrayHelper` over `$[*]`.\n`modify` has no object to overlay onto an array: the record passes\nthrough untouched and the processor reports success. Either mode\nreshapes the inside of one record; neither changes how many records\nthe page carries (that is the export's `preSavePage` hook) or whether\nthe export groups at all (that is its grouping setting)."
+                    "On a grouped record (the export groups rows, so the record is an\narray) only `create` can author output — build it from the rows with\n`$[0].field`, `$[*].field`, or a `buildArrayHelper` over `$[*]`.\n`modify` has no object to overlay onto an array: the record passes\nthrough untouched and the processor reports success. Either mode\nreshapes the inside of one record; neither changes how many records\nthe page carries (that is the export's `preSavePage` hook) or whether\nthe export groups at all (that is its grouping setting)."
                   ],
-                  "examples": ["create", "modify"]
+                  "examples": [
+                    "create",
+                    "modify"
+                  ]
                 },
                 "mappings": {
                   "_circularRef": "./mappings.yml#/Mappings"
@@ -1919,20 +2048,26 @@
                 "lookups": {},
                 "inputContext": {
                   "type": "string",
-                  "enum": ["record", "envelope"],
+                  "enum": [
+                    "record",
+                    "envelope"
+                  ],
                   "x-enumDescriptions": {
-                    "record": "The transform processor evaluates `mappings[].extract` JSONPath against the flat record itself (`$.field`, no `record.` segment) \u2014 the default when absent.",
-                    "envelope": "The transform processor evaluates JSONPath against the wrapped runtime envelope `{record, settings, job, \u2026}` (file-provider steps also carry `fileMeta`) \u2014 extracts must include the `record.` segment (`$.record.field`)."
+                    "record": "The transform processor evaluates `mappings[].extract` JSONPath against the flat record itself (`$.field`, no `record.` segment) — the default when absent.",
+                    "envelope": "The transform processor evaluates JSONPath against the wrapped runtime envelope `{record, settings, job, …}` (file-provider steps also carry `fileMeta`) — extracts must include the `record.` segment (`$.record.field`)."
                   },
                   "description": "Controls the JSON shape the transformTwoDotZero processor\nevaluates `mappings[].extract` JSONPath values against at\nflow runtime. Applies only to Transform 2.0 (v2,\n`rulesTwoDotZero`); v1 transforms (the `rules` array on\n`transform.expression.rules`) and script-mode transforms\nignore this field.\n",
                   "x-celigo-ai-guidance": [
-                    "## Extract anchoring by mode\n\n- `record` (default \u2014 absent / empty / undefined): the\n  processor sees the FLAT record as its evaluation root.\n  `mappings[].extract` JSONPath MUST anchor directly at\n  `$` with NO `record.` segment \u2014 e.g. `\"$.orderId\"`,\n  `\"$.customer.email\"`; PLACEHOLDER extracts use\n  `\"$.PLACEHOLDER_<field>\"`.\n  This is the dominant Celigo idiom and the right choice for new transforms.\n- `envelope`: the processor sees a wrapped object\n  `{record: {...}, settings: ..., job: ...}` (plus\n  `fileMeta` on file-provider steps).\n  `mappings[].extract` JSONPath MUST include the\n  `record.` segment \u2014 e.g. `\"$.record.orderId\"`;\n  PLACEHOLDER extracts use `\"$.record.PLACEHOLDER_<field>\"`.\n  Pick this only when the transform was authored against\n  the envelope shape on purpose.",
-                    "Handlebars expressions inside `extract`\n(`{{record.field}}`, `{{dateFormat ... record.field}}`)\nALWAYS reference the `record` root regardless of\n`inputContext` \u2014 only JSONPath anchoring flips.",
+                    "## Extract anchoring by mode\n\n- `record` (default — absent / empty / undefined): the\n  processor sees the FLAT record as its evaluation root.\n  `mappings[].extract` JSONPath MUST anchor directly at\n  `$` with NO `record.` segment — e.g. `\"$.orderId\"`,\n  `\"$.customer.email\"`; PLACEHOLDER extracts use\n  `\"$.PLACEHOLDER_<field>\"`.\n  This is the dominant Celigo idiom and the right choice for new transforms.\n- `envelope`: the processor sees a wrapped object\n  `{record: {...}, settings: ..., job: ...}` (plus\n  `fileMeta` on file-provider steps).\n  `mappings[].extract` JSONPath MUST include the\n  `record.` segment — e.g. `\"$.record.orderId\"`;\n  PLACEHOLDER extracts use `\"$.record.PLACEHOLDER_<field>\"`.\n  Pick this only when the transform was authored against\n  the envelope shape on purpose.",
+                    "Handlebars expressions inside `extract`\n(`{{record.field}}`, `{{dateFormat ... record.field}}`)\nALWAYS reference the `record` root regardless of\n`inputContext` — only JSONPath anchoring flips.",
                     "Emit `inputContext` explicitly on new v2 transforms:\nunset is read as `record`, but stating it makes the\nextract-anchoring contract self-documenting and immune\nto a platform default change.",
-                    "## Allowed values\n\n- ``record`` (default \u2014 emitted when the field is absent\n  / empty / undefined): the transform processor sees\n  the FLAT record itself as its evaluation root.\n  ``mappings[].extract`` JSONPath values MUST anchor\n  directly at ``$`` with NO ``record.`` segment \u2014 for\n  example ``\"$.orderId\"`` or\n  ``\"$.customer.email\"``.  PLACEHOLDER extracts use\n  ``\"$.PLACEHOLDER_<field>\"``.  This is the dominant\n  Celigo idiom and the right choice for new transforms.\n\n- ``envelope``: the transform processor sees a wrapped\n  object of the shape\n  ``{record: {...}, settings: ..., job: ...}`` (plus\n  ``fileMeta`` on file-provider steps) \u2014 the\n  same runtime-context envelope Handlebars / SQL /\n  GraphQL specialists consume.  ``mappings[].extract``\n  JSONPath values MUST include the ``record.`` segment\n  \u2014 for example ``\"$.record.orderId\"`` or\n  ``\"$.record.customer.email\"``.  PLACEHOLDER extracts\n  use ``\"$.record.PLACEHOLDER_<field>\"``.  Pick this\n  mode only when the export was authored against the\n  envelope shape on purpose (typically because an\n  upstream step intentionally feeds the wrapped\n  runtime context through to the transform).\n\n## Handlebars expressions are NOT affected\n\nHandlebars expressions inside ``extract``\n(``{{record.field}}``,\n``{{dateFormat ... record.field}}``, etc.) ALWAYS\nreference the runtime context's ``record`` root\nregardless of ``inputContext`` \u2014 the Handlebars runtime\nalways sees the wrapped envelope.  Only JSONPath\nbehavior flips with this field.\n\n## Agent guidance\n\nSet this field explicitly on every new v2 transform\nthe agent authors.  Leaving it unset is interpreted as\n``record`` by the platform, but emitting\n``inputContext: record`` makes the contract\nself-documenting and prevents the transform from\ndrifting into envelope mode if an upstream change ever\nchanges the platform default.  The TransformsAgent\nreads this value off the transform config and threads\nit into the generator's prompt so the JSONPath form\nmatches the runtime root.",
-                    "## fileMeta on file-provider steps\n\nFile-provider exports and lookups populate a\n``fileMeta`` envelope key describing each record's\nsource file: ``fileName``, ``fileSize``, and\n``lastModifiedTime`` (epoch milliseconds).  Reach it\nas ``$.fileMeta.<field>`` in envelope mode, or as\n``{{fileMeta.<field>}}`` from a Handlebars extract in\neither mode.  The keys are exactly these three \u2014\nlowercase variants such as ``filesize`` or\n``filename`` resolve empty.  The standalone transform\nprocessor substitutes sample fileMeta values when the\nposted data lacks them, so a resolving editor render\nis not proof the step provides fileMeta \u2014 only\nfile-provider steps populate it at flow runtime."
+                    "## Allowed values\n\n- ``record`` (default — emitted when the field is absent\n  / empty / undefined): the transform processor sees\n  the FLAT record itself as its evaluation root.\n  ``mappings[].extract`` JSONPath values MUST anchor\n  directly at ``$`` with NO ``record.`` segment — for\n  example ``\"$.orderId\"`` or\n  ``\"$.customer.email\"``.  PLACEHOLDER extracts use\n  ``\"$.PLACEHOLDER_<field>\"``.  This is the dominant\n  Celigo idiom and the right choice for new transforms.\n\n- ``envelope``: the transform processor sees a wrapped\n  object of the shape\n  ``{record: {...}, settings: ..., job: ...}`` (plus\n  ``fileMeta`` on file-provider steps) — the\n  same runtime-context envelope Handlebars / SQL /\n  GraphQL specialists consume.  ``mappings[].extract``\n  JSONPath values MUST include the ``record.`` segment\n  — for example ``\"$.record.orderId\"`` or\n  ``\"$.record.customer.email\"``.  PLACEHOLDER extracts\n  use ``\"$.record.PLACEHOLDER_<field>\"``.  Pick this\n  mode only when the export was authored against the\n  envelope shape on purpose (typically because an\n  upstream step intentionally feeds the wrapped\n  runtime context through to the transform).\n\n## Handlebars expressions are NOT affected\n\nHandlebars expressions inside ``extract``\n(``{{record.field}}``,\n``{{dateFormat ... record.field}}``, etc.) ALWAYS\nreference the runtime context's ``record`` root\nregardless of ``inputContext`` — the Handlebars runtime\nalways sees the wrapped envelope.  Only JSONPath\nbehavior flips with this field.\n\n## Agent guidance\n\nSet this field explicitly on every new v2 transform\nthe agent authors.  Leaving it unset is interpreted as\n``record`` by the platform, but emitting\n``inputContext: record`` makes the contract\nself-documenting and prevents the transform from\ndrifting into envelope mode if an upstream change ever\nchanges the platform default.  The TransformsAgent\nreads this value off the transform config and threads\nit into the generator's prompt so the JSONPath form\nmatches the runtime root.",
+                    "## fileMeta on file-provider steps\n\nFile-provider exports and lookups populate a\n``fileMeta`` envelope key describing each record's\nsource file: ``fileName``, ``fileSize``, and\n``lastModifiedTime`` (epoch milliseconds).  Reach it\nas ``$.fileMeta.<field>`` in envelope mode, or as\n``{{fileMeta.<field>}}`` from a Handlebars extract in\neither mode.  The keys are exactly these three —\nlowercase variants such as ``filesize`` or\n``filename`` resolve empty.  The standalone transform\nprocessor substitutes sample fileMeta values when the\nposted data lacks them, so a resolving editor render\nis not proof the step provides fileMeta — only\nfile-provider steps populate it at flow runtime."
                   ],
-                  "examples": ["record", "envelope"]
+                  "examples": [
+                    "record",
+                    "envelope"
+                  ]
                 }
               }
             }
@@ -1955,7 +2090,11 @@
             "function": {
               "type": "string",
               "description": "Name of the function within the script to execute for transformation. This function\nmust exist in the script referenced by _scriptId.\n",
-              "examples": ["transformData", "convertRecord", "applyMapping"]
+              "examples": [
+                "transformData",
+                "convertRecord",
+                "applyMapping"
+              ]
             }
           }
         }
@@ -1966,16 +2105,20 @@
       "description": "Custom JavaScript hooks that run at fixed points in the agent's import lifecycle.\nAI agents do not aggregate records, so the `postAggregate` hook that other import\ntypes expose is intentionally omitted here.",
       "properties": {
         "preMap": {
-          "x-celigo-agent": ["script"],
+          "x-celigo-agent": [
+            "script"
+          ],
           "description": "Hook that runs on each page of records before the agent's mappings are applied.",
           "properties": {
             "function": {
               "type": "string",
               "description": "Function to invoke within the referenced script.",
-              "examples": ["transformRecords"],
+              "examples": [
+                "transformRecords"
+              ],
               "x-celigo-canon": {
                 "decision": "not-required",
-                "reason": "Do not require function alongside _scriptId \u2014 the server accepts function-less hook stubs on write.",
+                "reason": "Do not require function alongside _scriptId — the server accepts function-less hook stubs on write.",
                 "method": "live-probe",
                 "verified": "2026-07-03"
               }
@@ -1993,48 +2136,63 @@
               "description": "Stack that hosts the hook logic, used instead of a script for stack-based deployments."
             },
             "configuration": {
-              "type": ["object", "null"],
+              "type": [
+                "object",
+                "null"
+              ],
               "description": "Static parameters passed to the hook function at runtime, letting one script be\nreused with different settings. Null when the hook carries no static parameters."
             }
           }
         },
         "postMap": {
-          "x-celigo-agent": ["script"],
+          "x-celigo-agent": [
+            "script"
+          ],
           "description": "Hook that runs after mappings are applied, before records are sent to the LLM."
         },
         "postSubmit": {
-          "x-celigo-agent": ["script"],
+          "x-celigo-agent": [
+            "script"
+          ],
           "description": "Hook that runs after the LLM responds, with both the submitted records and the responses."
         }
       }
     },
     "oneToMany": {
       "type": "boolean",
-      "description": "When true, the step runs once per child record instead of once per incoming record.\n`pathToMany` names the array field that holds the children inside an object record; when\nthe incoming record is itself an array (grouped or row-based data), leave `pathToMany` blank\nand each element becomes a record. The fan-out is scoped to this step: afterwards the children\nare re-joined into the record's original shape \u2014 the object with its array, or the array of rows \u2014\ncarrying any response-mapping enrichment, and that re-joined record is what the next step\nreceives. Not for locating records in an export's HTTP response; use\n`http.response.resourcePath` for that. Applies to steps that receive a record \u2014 imports and\nlookups (an export referenced as a page processor of a flow, API, or Tool). A standalone export\n(a flow's page generator) has no incoming record, so the fields are saved but have no effect on\nthe records it produces; to emit one record per array element from a standalone export, use a\n`hooks.preSavePage` script, or for a file-definition export make the repeating segment the\nrecord boundary in the definition's rules.\n",
+      "description": "When true, the step runs once per child record instead of once per incoming record.\n`pathToMany` names the array field that holds the children inside an object record; when\nthe incoming record is itself an array (grouped or row-based data), leave `pathToMany` blank\nand each element becomes a record. The fan-out is scoped to this step: afterwards the children\nare re-joined into the record's original shape — the object with its array, or the array of rows —\ncarrying any response-mapping enrichment, and that re-joined record is what the next step\nreceives. Not for locating records in an export's HTTP response; use\n`http.response.resourcePath` for that. Applies to steps that receive a record — imports and\nlookups (an export referenced as a page processor of a flow, API, or Tool). A standalone export\n(a flow's page generator) has no incoming record, so the fields are saved but have no effect on\nthe records it produces; to emit one record per array element from a standalone export, use a\n`hooks.preSavePage` script, or for a file-definition export make the repeating segment the\nrecord boundary in the definition's rules.\n",
       "x-celigo-ai-guidance": [
-        "Only imports and lookups (exports placed as page processors) fan out. On a standalone export\n(a flow's page generator) the API saves ``oneToMany`` / ``pathToMany`` and applies neither:\nthe records reach the next step unchanged and no error is raised. Live-verified 2026-09-18 on\na flow test run \u2014 an order record with three ``lines`` reached the import as ONE record with\nthe setting on the export, and as THREE child records with the same setting on the import.\nNever propose these fields as the way to split a standalone export's records; that is\n``hooks.preSavePage`` work (or, for a file definition, the definition's record boundary).\nThe rules below apply only on a step that receives a record.",
-        "Two modes, decided by the SHAPE of the record entering the step. Object record with a child\narray under a field \u2192 set ``pathToMany`` to that field. Array record (a ``groupByFields``\nexport, a CSV/file group, a script that returns an array) \u2192 leave ``pathToMany`` blank; each\nelement becomes one record. Live-verified 2026-09-10 on flows, Tools, and APIs.",
-        "Blank ``pathToMany`` on an OBJECT record fails every record with code ``oneToMany_error``:\n\"Failed to extract child records from oneToMany import data. Record at index 0 was not an\narray, and no PathToMany was provided\". Builder previews return only the code, with no\nmessage. The fix is never \"turn oneToMany off\" by default \u2014 first determine whether the\nrecord arriving at the step is an object (set a path) or an array (blank is correct; a\npreview error on an array-fed step is the preview panel re-applying one-to-many to the\nalready-fanned-out record \u2014 verify with a test run or a real run).",
+        "Only imports and lookups (exports placed as page processors) fan out. On a standalone export\n(a flow's page generator) the API saves ``oneToMany`` / ``pathToMany`` and applies neither:\nthe records reach the next step unchanged and no error is raised. Live-verified 2026-09-18 on\na flow test run — an order record with three ``lines`` reached the import as ONE record with\nthe setting on the export, and as THREE child records with the same setting on the import.\nNever propose these fields as the way to split a standalone export's records; that is\n``hooks.preSavePage`` work (or, for a file definition, the definition's record boundary).\nThe rules below apply only on a step that receives a record.",
+        "Two modes, decided by the SHAPE of the record entering the step. Object record with a child\narray under a field → set ``pathToMany`` to that field. Array record (a ``groupByFields``\nexport, a CSV/file group, a script that returns an array) → leave ``pathToMany`` blank; each\nelement becomes one record. Live-verified 2026-09-10 on flows, Tools, and APIs.",
+        "Blank ``pathToMany`` on an OBJECT record fails every record with code ``oneToMany_error``:\n\"Failed to extract child records from oneToMany import data. Record at index 0 was not an\narray, and no PathToMany was provided\". Builder previews return only the code, with no\nmessage. The fix is never \"turn oneToMany off\" by default — first determine whether the\nrecord arriving at the step is an object (set a path) or an array (blank is correct; a\npreview error on an array-fed step is the preview panel re-applying one-to-many to the\nalready-fanned-out record — verify with a test run or a real run).",
         "Child record shape differs by mode. Path mode: each child is the array element plus\n``_PARENT`` (the parent record minus the array). Blank/row mode: each child is the element\nitself, with no ``_PARENT``. In both modes templates on the step reference the child as\n``{{record.<field>}}``; a response mapping on a one-to-many lookup merges into each child and\nthe downstream step receives the re-joined parent (path mode) or the re-joined array (row\nmode) with every element enriched.",
         "One-to-many never batches by itself: ``batch_of_records`` appears as the HTTP body template\nroot only when ``http.batchSize`` is greater than 1 (children are batched after fan-out).\nWith the default batch size the template root is ``record``."
       ],
       "default": false,
-      "examples": [true, false]
+      "examples": [
+        true,
+        false
+      ]
     },
     "pathToMany": {
       "type": "string",
-      "description": "Path to the array of child records inside an object record when `oneToMany` is true, in dot\nnotation (`items`, `lines.lineItems`). Leave blank when the incoming record is itself an array\n(grouped or row-based data) \u2014 each element is then a child record. A path that does not resolve\nto an array processes zero records and reports success. Read only on steps that receive a\nrecord (imports, lookup exports); on a standalone export it is saved and ignored \u2014 see `oneToMany`.\n",
+      "description": "Path to the array of child records inside an object record when `oneToMany` is true, in dot\nnotation (`items`, `lines.lineItems`). Leave blank when the incoming record is itself an array\n(grouped or row-based data) — each element is then a child record. A path that does not resolve\nto an array processes zero records and reports success. Read only on steps that receive a\nrecord (imports, lookup exports); on a standalone export it is saved and ignored — see `oneToMany`.\n",
       "x-celigo-ai-guidance": [
-        "Inert on a standalone export (a flow's page generator) exactly like ``oneToMany`` \u2014 the value\nis saved, the export's records reach the next step unchanged, and nothing errors\n(live-verified 2026-09-18). Splitting a standalone export's records into one per element is\n``hooks.preSavePage`` work, or the file definition's record boundary; never this field.",
-        "Set this ONLY when the record entering the step is an object whose children sit under a field.\nOn an array record (a ``groupByFields`` export, a CSV/file group, a script returning an array)\nany path resolves to nothing: the step processes ZERO children, builds no request, and reports\nsuccess with no error. Live-verified 2026-09-10 \u2014 the failure is silent, so confirm the arriving\nrecord's shape (test run stage data, or the flow builder's input panel: ``rows`` means array).",
+        "Inert on a standalone export (a flow's page generator) exactly like ``oneToMany`` — the value\nis saved, the export's records reach the next step unchanged, and nothing errors\n(live-verified 2026-09-18). Splitting a standalone export's records into one per element is\n``hooks.preSavePage`` work, or the file definition's record boundary; never this field.",
+        "Set this ONLY when the record entering the step is an object whose children sit under a field.\nOn an array record (a ``groupByFields`` export, a CSV/file group, a script returning an array)\nany path resolves to nothing: the step processes ZERO children, builds no request, and reports\nsuccess with no error. Live-verified 2026-09-10 — the failure is silent, so confirm the arriving\nrecord's shape (test run stage data, or the flow builder's input panel: ``rows`` means array).",
         "Blank with an object record is the ``oneToMany_error`` failure (\"Record at index 0 was not an\narray, and no PathToMany was provided\"); blank with an array record is the correct row-based\nconfiguration. An empty string behaves exactly like an absent field.",
         "Use the bare field name or dotted path (``lineItems``, ``details.items``), not a JSONPath\nexpression. Each child in path mode carries ``_PARENT`` (the parent minus the array), so\nparent-level fields are read as ``{{record._PARENT.<field>}}``."
       ],
-      "examples": ["items", "line_items", "orderLines", "lines.lineItems"]
+      "examples": [
+        "items",
+        "line_items",
+        "orderLines",
+        "lines.lineItems"
+      ]
     },
     "distributed": {
       "type": "boolean",
-      "description": "Always false for AI agent imports \u2014 the agent executes on Celigo's servers, not inside a target application."
+      "description": "Always false for AI agent imports — the agent executes on Celigo's servers, not inside a target application."
     },
     "maxAttempts": {
       "type": "number",
@@ -2055,7 +2213,7 @@
     },
     "mockResponse": {
       "type": "array",
-      "description": "Predefined response records used in place of calling the LLM when testing the agent,\nso flows can run without spending tokens. Records must be in integrator.io canonical\nformat \u2014 the server rejects any other shape with a 422.",
+      "description": "Predefined response records used in place of calling the LLM when testing the agent,\nso flows can run without spending tokens. Records must be in integrator.io canonical\nformat — the server rejects any other shape with a 422.",
       "items": {
         "type": "object",
         "properties": {
@@ -2064,7 +2222,10 @@
             "description": "HTTP status code the mock returns (e.g. 200, 403)."
           },
           "id": {
-            "type": ["string", "integer"],
+            "type": [
+              "string",
+              "integer"
+            ],
             "description": "Identifier echoed for the mocked record."
           },
           "ignored": {
@@ -2080,7 +2241,10 @@
             "description": "Mock error entries returned with the record."
           },
           "_json": {
-            "type": ["object", "array"],
+            "type": [
+              "object",
+              "array"
+            ],
             "description": "Mock response body for structured-output agents."
           },
           "_text": {
@@ -2094,11 +2258,15 @@
           "blobKey": {
             "type": "string",
             "deprecated": true,
-            "description": "Part of the generic import mock-response format and echoed back if sent, but\nnever produced by an AI agent \u2014 agents cannot run in blob mode (`blob: true`\nis rejected). Omit it."
+            "description": "Part of the generic import mock-response format and echoed back if sent, but\nnever produced by an AI agent — agents cannot run in blob mode (`blob: true`\nis rejected). Omit it."
           }
         }
       }
     }
   },
-  "required": ["name", "adaptorType", "aiAgent"]
+  "required": [
+    "name",
+    "adaptorType",
+    "aiAgent"
+  ]
 }
