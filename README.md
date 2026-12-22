@@ -1,6 +1,6 @@
 # Celigo CLI Schemas
 
-![Neovim suggesting every available integration.json property from the Celigo CLI schema](assets/auto-suggestion-preview.png)
+![Neovim suggesting integration.json properties from the Celigo CLI schema, with the description of the highlighted property beside the list](assets/auto-suggestion-preview.png)
 
 **NOTE:** This is an unaffiliated, personally maintained project. It is not
 a Celigo product, is not endorsed by Celigo, and is not covered by Celigo
