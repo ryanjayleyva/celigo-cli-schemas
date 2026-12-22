@@ -214,7 +214,29 @@ CLI versions write. Neovim snippets above can use either pattern.
 
 ## Adding or updating a schema
 
-1. Add or edit the schema file in `.celigo/schemas/`.
+Most schemas are generated, not hand-edited. They come from the public
+[celigo/ai](https://github.com/celigo/ai) skill YAML (`skills/*/references/schemas/`),
+which mirrors Celigo's API specs. The commit each sync was built from is
+recorded in `.celigo/schemas/SOURCE.json`.
+
+```bash
+git clone https://github.com/celigo/ai /tmp/celigo-ai   # or `git pull` an existing clone
+npm install
+node scripts/sync.mjs /tmp/celigo-ai
+git diff --stat .celigo/schemas                         # review before committing
+```
+
+The script prints a drift report for the hand-maintained schemas
+(`integration`, `stack`, `asynchelper`, `on-premise-agent`,
+`mcp-oauth-provider`, `ai-agent`, `guardrail`), which have no public source.
+It compares their field names with the CLI's own spec pack in
+`~/.celigo/specs/`. Fields beginning with `_` or ending in `At` are
+server-written and are not expected in the schemas.
+
+To add a new resource type:
+
+1. Add it to `SOURCES` in `scripts/sync.mjs` (or edit the hand-maintained file
+   in `.celigo/schemas/` and add it to `MANUAL`).
 2. Add a matching `fileMatch` / `url` entry to `.vscode/settings.json` and
    `.zed/settings.json` if it is a new resource type. If you maintain the
    plain `nvim-lspconfig` snippet from the Neovim section in your own
