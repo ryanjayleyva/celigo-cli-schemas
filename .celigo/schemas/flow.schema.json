@@ -2,699 +2,893 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Celigo flow",
   "type": "object",
-  "description": "Fields for creating or updating a flow.\n\nUse `pageProcessors` for simple linear flows or `routers` for conditional branching \u2014 never\ninclude both. The `schedule` field uses Celigo's 6-field cron format (not standard 5-field).",
-  "properties": {
-    "name": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 150,
-      "description": "Display name for the flow.",
-      "examples": [
-        "Salesforce to NetSuite Customer Sync",
-        "Order Processing Flow"
-      ],
-      "x-celigo-canon": {
-        "decision": "stricter-than-server",
-        "reason": "Server requires a non-empty name on create and caps its length, but accepts an empty name on update; the spec requires a non-empty name on every write.",
-        "method": "live-probe",
-        "verified": "2026-07-05"
-      }
-    },
-    "description": {
-      "type": "string",
-      "maxLength": 5120,
-      "description": "Free-text description of the flow's purpose.",
-      "examples": [
-        "Synchronizes customer records from Salesforce to NetSuite every 15 minutes"
-      ],
-      "x-celigo-canon": {
-        "decision": "not-required",
-        "reason": "Universal presence in stored docs is a UI-written default \u2014 the server accepts a minimal name-only flow without adding it.",
-        "method": "live-probe",
-        "verified": "2026-07-03"
-      }
-    },
-    "_integrationId": {
-      "type": ["string", "null"],
-      "format": "objectId",
-      "x-celigo-refModel": "integrations",
-      "description": "Integration this flow belongs to. Omitting it (or sending `null`) on\ncreate no longer produces a standalone flow \u2014 the flow is auto-assigned\nto the account's \"Standalone flows\" integration (or the create fails\nwith `422 standalone_flows_not_supported` when that integration is\nmissing). A value that is not a well-formed ObjectId is rejected with\n`400 invalid_ref` rather than auto-assigned. Always set it explicitly.",
-      "examples": ["60a2c4e6f321d800129a1a3c"],
-      "x-celigo-ai-guidance": [
-        "To move the flow to a different integration, PUT with a changed _integrationId AND remove _flowGroupingId (flow groups are per-integration; a stale value is rejected with 422 flowgrouping_not_belong). The platform registers the flow's step connections in the target integration on save.",
-        "Send a real integration id: a malformed value fails with 400 `invalid_ref`\n(\"Please provide a valid _integrationId.\"), and a well-formed id that names\nno integration in the account fails with 422 `invalid_ref`."
-      ]
-    },
-    "schedule": {
-      "type": ["string", "null"],
-      "description": "Celigo 6-field cron expression: `? minute hour day-of-month month day-of-week`.\nExplicit minute/hour lists, ranges, wildcards, and step forms (`*/N`) are all valid.\nLeave empty for event-driven or webhook-triggered flows. Validated on every\nwrite, including while `disabled` is true, so a flow cannot be parked disabled\nwith a broken schedule: `422 invalid_value` when the expression cannot be parsed\ninto a schedule (for example all wildcards, `? * * ? * *`), `422\nschedule_not_supported` when its runs would be less than a minute apart \u2014 which\nis also what free text such as `every 5 minutes` produces.",
-      "x-celigo-ai-guidance": [
-        "Build `schedule` as a Celigo 6-field cron:\n`? minute hour day-of-month month day-of-week`.\nThe seconds field is always `?`; day-of-month is usually `?`, month `*`,\nand day-of-week `*` (or specific days, 0=Sun..6=Sat).",
-        "Disabling a flow does not bypass schedule validation: POST, PUT, and PATCH\nall reject free text or a sub-minute expression (`not a cron`, `* * * * * *`)\nwith 422 `schedule_not_supported`, and an expression that parses to no\nschedule (`? * * ? * *`) with 422 `invalid_value`. Fix or clear the schedule\ninstead of disabling the flow to get past the error.",
-        "Prefer explicit lists when AUTHORING a schedule \u2014 hourly or longer:\nminute `5` with an explicit hour list\n(`? 5 0,4,8,12,16,20 ? * *` = every 4 hours;\n`? 5 9 ? * 1,2,3,4,5` = weekdays 9 AM; `? 5 0 ? * *` = daily);\nsub-hourly: an explicit minute list with hour `*`\n(`? 0,15,30,45 * ? * *` = every 15 minutes). Lists match the UI's\nschedule builder and make fire times unambiguous \u2014 the scheduler can\noffset step expressions (the UI's sub-hourly presets fire at minutes\n10/25/40/55).",
-        "Wildcard/step/range forms (`? */5 * * * *`, `? 10-59/30 * * * *`) are\nvalid and the scheduler runs them \u2014 never claim an existing schedule's\nformat is invalid or the cause of missed runs, and never rewrite a\nworking schedule into a different format as a fix. A new scheduled\ninstance is not started while a previous run of the flow is still in\nprogress (boundaries skipped during a long run are by design); missed\nruns on an enabled, unchanged flow with nothing running are a\nplatform-scheduler issue to escalate, not a configuration problem."
-      ],
-      "examples": [
-        "? 5 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23 ? * *",
-        "? 5 0,4,8,12,16,20 ? * *",
-        "? 5 9 ? * 1,2,3,4,5",
-        "? 5 0 ? * *"
-      ]
-    },
-    "timezone": {
-      "type": ["string", "null"],
-      "description": "IANA timezone for the schedule (e.g. `America/New_York`). Defaults to UTC.",
-      "examples": ["America/New_York", "Europe/London", "Asia/Tokyo", "UTC"],
-      "x-celigo-canon": {
-        "decision": "no-enum",
-        "reason": "Open IANA timezone vocabulary \u2014 low observed cardinality is a population artifact, not a closed set.",
-        "method": "documented-contract",
-        "verified": "2026-07-03"
-      }
-    },
-    "disabled": {
-      "type": "boolean",
-      "description": "When true, scheduled executions are suspended and the flow cannot be triggered.\nRunning jobs are allowed to complete.",
-      "default": false,
-      "examples": [true, false]
-    },
-    "pageGenerators": {
-      "type": "array",
-      "description": "Data sources (exports) that produce pages of records for the flow. Mutually exclusive with\ntop-level `pageProcessors` when `routers` is used.",
-      "items": {
-        "type": "object",
-        "description": "A data source that produces pages of records for the flow. Page generators are the\nentry points of a flow; each references an export, can carry its own schedule, and\nmultiple generators can run in parallel when the flow enables it.",
-        "properties": {
-          "_exportId": {
-            "type": "string",
-            "format": "objectId",
-            "x-celigo-refModel": "exports",
-            "description": "Export that retrieves data from the source system. The server rejects page\ngenerator entries without a valid export reference unless the entry is a\nplaceholder still being set up (`setupInProgress: true`).",
-            "examples": ["60a2c4e6f321d800129a1a3c"],
-            "x-celigo-ai-guidance": [
-              "The export defines:\n- Connection to the source system\n- Query or API configuration\n- Data retrieval method (standard, delta, webhook, etc.)\n- Pagination and filtering rules"
-            ]
-          },
-          "schedule": {
-            "type": "string",
-            "description": "Cron expression for this specific generator, overriding the flow's main schedule.\nWhen omitted, the generator inherits the flow's schedule.",
-            "examples": ["? 5 0,6,12,18 ? * *", "? 30 2 ? * *"],
-            "x-celigo-ai-guidance": [
-              "When specified:\n- Overrides the flow's main schedule for this generator\n- Allows different data sources to refresh at different intervals\n- Useful for sources with varying update frequencies"
-            ]
-          },
-          "skipRetries": {
-            "type": "boolean",
-            "default": false,
-            "description": "When true, failed records from this generator are not retried \u2014 errors are logged\nand the flow continues. When false (the default), failed records are retried per\nplatform policy.",
-            "examples": [true, false],
-            "x-celigo-ai-guidance": [
-              "When true:\n- Failed attempts are not retried\n- Errors are logged but flow may continue\n- Useful for non-critical or time-sensitive data"
-            ]
-          },
-          "setupInProgress": {
-            "type": "boolean",
-            "description": "When true, the generator's configuration is still being set up in the UI and the step is not yet runnable.",
-            "examples": [false]
-          },
-          "_keepDeltaBehindFlowId": {
-            "type": "string",
-            "format": "objectId",
-            "x-celigo-refModel": "flows",
-            "description": "Coordinates delta timing so this generator's checkpoint stays behind the referenced\nflow, preventing child records from being processed before their parents.",
-            "examples": ["60a2c4e6f321d800129a1a3c"],
-            "x-celigo-ai-guidance": [
-              "When specified:\n- This generator's delta timestamp stays behind the referenced flow\n- Prevents processing child records before parent records\n- Maintains referential integrity across flows"
-            ]
-          },
-          "_keepDeltaBehindExportId": {
-            "type": "string",
-            "format": "objectId",
-            "x-celigo-refModel": "exports",
-            "description": "Like `_keepDeltaBehindFlowId` but targets a specific export's delta timestamp.",
-            "examples": ["60a2c4e6f321d800129a1a3c"],
-            "x-celigo-ai-guidance": [
-              "More granular than _keepDeltaBehindFlowId:\n- Targets a specific export's delta timestamp\n- Provides precise control over data dependencies\n- Useful for complex multi-source synchronization"
-            ]
-          },
-          "__startDateHelper": {
-            "type": "string",
-            "readOnly": true,
-            "description": "Server-managed scheduling bookkeeping written by the platform when a run\nstarts. Never send it: the API silently drops any client-supplied value."
+  "description": "Fields for creating or updating a flow.\n\nUse `pageProcessors` for simple linear flows or `routers` for conditional branching — never\ninclude both. The `schedule` field uses Celigo's 6-field cron format (not standard 5-field).",
+  "required": [
+    "name"
+  ],
+  "allOf": [
+    {
+      "$ref": "#/definitions/building-flows_schemas_base.FlowBase"
+    }
+  ],
+  "definitions": {
+    "building-flows_schemas_base.FlowBase": {
+      "type": "object",
+      "description": "Writable flow fields shared by the request and response schemas.\n\nUse `pageProcessors` for simple linear flows or `routers` for conditional branching — never\ninclude both: a flow with both arrays non-empty is rejected with 422 `invalid_branched_flow_config`\n(\"Either routers or pageProcessors should be present in the flow configuration and not both.\").\nTurning a linear flow into a branching one moves its top-level steps into the branches.\nThe same import can be a step only once per flow: a second `pageProcessors` entry with its\n`_importId`, in the same array or another branch, fails with 422 `invalid_flow` (\"… already\nincluded as a pageProcessor\"). The `schedule` field uses Celigo's 6-field cron format (not\nstandard 5-field).",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150,
+          "description": "Display name for the flow.",
+          "examples": [
+            "Salesforce to NetSuite Customer Sync",
+            "Order Processing Flow"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 5120,
+          "description": "Free-text description of the flow's purpose.",
+          "examples": [
+            "Synchronizes customer records from Salesforce to NetSuite every 15 minutes"
+          ]
+        },
+        "_integrationId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "objectId",
+          "description": "Integration this flow belongs to. Omitting it (or sending `null`) on\ncreate no longer produces a standalone flow — the flow is auto-assigned\nto the account's \"Standalone flows\" integration (or the create fails\nwith `422 standalone_flows_not_supported` when that integration is\nmissing). A value that is not a well-formed ObjectId is rejected with\n`400 invalid_ref` rather than auto-assigned. Always set it explicitly. An\nintegration with `syncs: true` takes no flows: creating a flow in one, or moving a\nflow into one, fails with 422 `integration_not_for_flow` \"An integration is suppose\nto have either flows or syncs but not both.\"",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
+        },
+        "schedule": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Celigo 6-field cron expression: `? minute hour day-of-month month day-of-week`.\nExplicit minute/hour lists, ranges, wildcards, and step forms (`*/N`) are all valid.\nLeave empty for event-driven or webhook-triggered flows. Validated on every\nwrite, including while `disabled` is true, so a flow cannot be parked disabled\nwith a broken schedule: `422 invalid_value` when the expression cannot be parsed\ninto a schedule (for example all wildcards, `? * * ? * *`), `422\nschedule_not_supported` when its runs would be less than a minute apart — which\nis also what free text such as `every 5 minutes` produces. A five-field\nexpression that passes those checks — a Unix cron such as `0 6 * * *`; the\nall-wildcard `* * * * *` fails with `422 invalid_value` — is stored as sent and\ndoes not run as written (a known issue, described in the guidance).\n\nCeligo spreads scheduled starts across the platform so that every flow starts\npromptly: you choose the cadence — every N minutes, hourly, daily, twice daily,\nweekly, or any cron pattern — Celigo assigns the exact start minute within it\n(kept as written or moved, as below), and scheduled runs start at the stored\nminute, as soon as possible after it when the platform is busy. Today a\nminute field of 0, 15, 30 or 45, or a list made only of those minutes, is stored\n5 minutes later — `? 0 6 ? * *` as `? 5 6 ? * *`, `? 0,15,30,45 * ? * *` as\n`? 5,20,35,50 * ? * *`; a minute range that starts before minute 5 is moved to\nstart at minute 5, and its end moves by the same number of minutes, up to\nminute 59 — `? 0-10 * ? * *` as `? 5-15 * ? * *`, `? 1-20 * ? * *` as\n`? 5-24 * ? * *`, `? 4-10 * ? * *` as `? 5-11 * ? * *`, `? 0-59 * ? * *` as\n`? 5-59 * ? * *`; and a `*/N` step with N above 5 is stored as `5-59/N` —\n`? */15 * ? * *` as `? 5-59/15 * ? * *` — while other minute fields\n(`? */5 * * * *`) are kept as sent and the other fields never change\n(live-verified 2026-12-02). The assigned minute\nis the platform's current policy, not a contract — Celigo may assign different\nminutes as it rebalances start times — so the stored `schedule`, what POST, PUT\nand PATCH return and later reads show, is the only source of the minute a flow\nruns at: a flow saved for 06:00 runs at the stored 06:05. For a run that must\nbegin at a particular minute, your own scheduler POSTs `/v1/flows/{_id}/run` at\nthat minute: the call queues an on-demand run, accepts no start time in its body,\nand answers `409 job_already_queued` while another instance is queued or running.",
+          "examples": [
+            "? 5 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23 ? * *",
+            "? 5 0,4,8,12,16,20 ? * *",
+            "? 5 9 ? * 1,2,3,4,5",
+            "? 5 0 ? * *"
+          ]
+        },
+        "timezone": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "IANA timezone for the schedule (e.g. `America/New_York`). The flow's `schedule` and each\npage generator's own `schedule` are read in this timezone; a page generator has no\ntimezone of its own. A flow saved without one stores none, and its schedule then runs in\nUTC when the account owner's profile has no time zone; per the Help Center's time zone\nprecedence, it runs in the owner's profile time zone when the profile sets one.\nThe value must be a name the IANA time zone database recognizes: a create, PUT, or PATCH\nthat sets anything else fails with 422 `invalid_value` (\"<value> is not a recognized IANA\ntime zone name for timezone.\"). An empty string stores none and `null` is not checked.",
+          "examples": [
+            "America/New_York",
+            "Europe/London",
+            "Asia/Tokyo",
+            "UTC"
+          ]
+        },
+        "disabled": {
+          "type": "boolean",
+          "description": "When true, scheduled executions are suspended and the flow cannot be triggered.\nRunning jobs are allowed to complete.",
+          "default": false,
+          "examples": [
+            true,
+            false
+          ]
+        },
+        "pageGenerators": {
+          "type": "array",
+          "description": "Data sources (exports) that produce pages of records for the flow. Mutually exclusive with\ntop-level `pageProcessors` when `routers` is used.",
+          "items": {
+            "$ref": "#/definitions/building-flows_schemas_page-generator.PageGenerator"
           }
         },
-        "x-celigo-ai-guidance": [
-          "Page generators are the entry points of a flow that retrieve data from source systems.\nThey can be scheduled independently or inherit the flow's schedule, and multiple generators\ncan run in parallel if configured."
-        ],
-        "if": {
-          "properties": {
-            "setupInProgress": {
-              "const": true
-            }
-          },
-          "required": ["setupInProgress"]
+        "pageProcessors": {
+          "type": "array",
+          "description": "Sequential processing steps (imports, lookups, routers). Mutually exclusive with `routers` —\nuse one or the other, not both.",
+          "items": {
+            "$ref": "#/definitions/building-flows_schemas_page-processor.PageProcessor"
+          }
         },
-        "then": {},
-        "else": {
-          "required": ["_exportId"]
+        "routers": {
+          "type": "array",
+          "description": "Routers that direct records into branches. Mutually exclusive with top-level\n`pageProcessors` — a flow with no branching uses `pageProcessors` and no routers at all,\nexcept an abstract flow (`isAbstract`), which rejects top-level `pageProcessors` and so\nholds even a linear chain in a pass-through router. A router comes in two shapes: a\n**branching router** sets both `routeRecordsTo` and `routeRecordsUsing` and has two or\nmore branches (the router node you see in Flow Builder); a **pass-through router** sets\nneither, has exactly one branch, and is not drawn — it is the invisible joint that holds\nthe steps before the first branching router (they cannot sit in top-level\n`pageProcessors` once routers exist) and that merges branches back into shared steps.\nRecords enter at `routers[0]` and reach other routers only through `branches[].nextRouterId`,\nso the order of the rest of the array is not execution order; a flow edited in Flow Builder\ncan list its routers out of execution order.",
+          "items": {
+            "$ref": "#/definitions/building-flows_schemas_router.Router"
+          }
+        },
+        "_exportId": {
+          "type": "string",
+          "format": "objectId",
+          "description": "Source export of a two-step flow — one source and one destination, referenced\ndirectly instead of through `pageGenerators`/`pageProcessors`; the server accepts and\nserves both forms. It is the only form a Data loader flow takes: a flow whose source\nis a Data loader export (`type: simple`) carries `_exportId` and `_importId` and no\nstep arrays. Prefer `pageGenerators` for every other source.",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
+        },
+        "_importId": {
+          "type": "string",
+          "format": "objectId",
+          "description": "Destination import of a two-step flow — one source and one destination, referenced\ndirectly. Paired with `_exportId` instead of `pageGenerators`/`pageProcessors`, and the\none destination of a Data loader flow. Prefer `pageProcessors` for every other flow.",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
+        },
+        "_runNextFlowIds": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Flow IDs to start when a run of this flow completes — the flow's \"Next integration flow\"\nsetting in the UI; a run that completes with record-level errors still starts them, a run\nthat fails or is canceled does not. Accepts null as equivalent to an empty list (the server\nalso serves null on documents saved that way). Each next flow starts from its own source\nsteps and receives no records; a trigger that fires while the next flow is already queued\nor running is dropped, not queued, so several completions in quick succession start it\nonce, and a flow listed here cannot be deleted while this flow still references it\n(422 `dependencies_not_deleted`).",
+          "items": {
+            "type": "string",
+            "format": "objectId"
+          },
+          "examples": [
+            [
+              "5f8d43a1b9e5a80011a35f2d",
+              "5f8d43a1b9e5a80011a35f2e"
+            ]
+          ]
+        },
+        "_runNextExportIds": {
+          "type": "array",
+          "description": "Specific exports in other flows to trigger after completion.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "_flowId": {
+                "type": "string",
+                "format": "objectId",
+                "description": "Flow containing the export to trigger.",
+                "examples": [
+                  "5f8d43a1b9e5a80011a35f2d"
+                ]
+              },
+              "_exportId": {
+                "type": "string",
+                "format": "objectId",
+                "description": "Export to execute.",
+                "examples": [
+                  "60a2c4e6f321d800129a1a3c"
+                ]
+              }
+            }
+          }
+        },
+        "externalId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "External identifier for correlating the flow with a record in another system.",
+          "examples": [
+            "CUST-SYNC-001"
+          ]
+        },
+        "wizardState": {
+          "type": "string",
+          "enum": [
+            "step2",
+            "step3",
+            "done"
+          ],
+          "description": "Tracks how far the user has progressed through the flow setup wizard in the UI.",
+          "examples": [
+            "done"
+          ],
+          "markdownEnumDescriptions": [
+            "The flow setup wizard is on its second step.",
+            "The flow setup wizard is on its third step.",
+            "The flow setup wizard has been completed."
+          ]
+        },
+        "settings": {
+          "type": "object",
+          "description": "Custom key-value settings for this flow. At runtime the flow's steps read them\nunder the fixed scope key `flow` — e.g. the Handlebars expression\n`{{settings.flow.batchSize}}`, the Mapper 2.0 envelope path\n`$.settings.flow.batchSize`, or `options.settings.flow` in script hooks.",
+          "additionalProperties": true
+        },
+        "runPageGeneratorsInParallel": {
+          "type": "boolean",
+          "description": "When true, all page generators start simultaneously instead of sequentially.",
+          "examples": [
+            true,
+            false
+          ]
+        },
+        "autoResolveMatchingTraceKeys": {
+          "type": "boolean",
+          "default": true,
+          "description": "When true, a new error for a record whose trace key already has open errors on the same step\nauto-resolves the older ones, a later success for that record auto-resolves its open errors,\nand errors classified `intermittent` are retried automatically — up to four attempts, the\nfirst about 30 minutes after the error.",
+          "examples": [
+            true,
+            false
+          ]
+        },
+        "isAbstract": {
+          "type": "boolean",
+          "description": "Marks this as an abstract (multi-instance) flow — a reusable template that cannot be\nexecuted directly. Instance flows reference it via `_abstractFlowId` and provide `overrides`.\n\nConstraints: top-level `pageProcessors` are not allowed (use `routers` — a linear chain\nsits in one pass-through router with neither routing field set), cannot reference another\nabstract flow, cannot be a \"run next\" target, and cannot be unset or deleted while\ninstances exist — delete the instances first.",
+          "examples": [
+            true,
+            false
+          ]
+        },
+        "_abstractFlowId": {
+          "type": "string",
+          "format": "objectId",
+          "description": "Abstract flow this instance inherits from. Immutable once set. The instance inherits\nthe flow graph and uses `overrides` to customize connections, schedules, and hooks.",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
+        },
+        "overrides": {
+          "$ref": "#/definitions/building-flows_schemas_overrides.Overrides"
+        },
+        "overridesHelper": {
+          "$ref": "#/definitions/building-flows_schemas_overrides-helper.OverridesHelper"
+        },
+        "_flowGroupingId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "objectId",
+          "description": "Flow grouping for organizing related flows in the UI. References an entry in the\nintegration's `flowGroupings` array (not a standalone collection); an id that is not\none of the flow's own integration's groupings — nonexistent, or a grouping of another\nintegration — fails POST and PUT with 422 `flowgrouping_not_belong`. Omit it or pass\n`null` to leave the flow in the integration's default section. At runtime the flow's\nsteps read the referenced group's `settings` under the fixed scope key `flowGrouping`\n(e.g. `{{settings.flowGrouping.<fieldId>}}`).",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
+        },
+        "_keepDeltaBehindFlowId": {
+          "type": "string",
+          "format": "objectId",
+          "description": "Coordinates delta timing so this flow's checkpoint stays behind the referenced flow.\nUsed for parent-child data relationships where the parent must sync first.",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
+        },
+        "_keepDeltaBehindExportId": {
+          "type": "string",
+          "format": "objectId",
+          "description": "Like `_keepDeltaBehindFlowId` but targets a specific export within a flow.",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
+        },
+        "aiDescription": {
+          "$ref": "#/definitions/building-flows_common-schemas_ai-description.AIDescription"
+        },
+        "aliases": {
+          "type": "array",
+          "description": "Named aliases that map to specific resources within the flow.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "alias": {
+                "type": "string",
+                "description": "Alias name.",
+                "examples": [
+                  "primaryExport"
+                ]
+              },
+              "_exportId": {
+                "type": "string",
+                "format": "objectId",
+                "description": "Export referenced by this alias.",
+                "examples": [
+                  "60a2c4e6f321d800129a1a3c"
+                ]
+              },
+              "_importId": {
+                "type": "string",
+                "format": "objectId",
+                "description": "Import referenced by this alias.",
+                "examples": [
+                  "66a1f2c3b4d5e6f7a8b9c0d1"
+                ]
+              },
+              "_flowId": {
+                "type": "string",
+                "format": "objectId",
+                "description": "Flow referenced by this alias.",
+                "examples": [
+                  "5f8d43a1b9e5a80011a35f2d"
+                ]
+              },
+              "_connectionId": {
+                "type": "string",
+                "format": "objectId",
+                "description": "Connection referenced by this alias.",
+                "examples": [
+                  "5f7c579b6411271af4e7cefa"
+                ]
+              }
+            }
+          }
+        },
+        "draft": {
+          "type": "boolean",
+          "description": "When true, this flow is a draft that auto-deletes when its expiry passes\n(`draftExpiresAt` in the response). Set at creation; an update can clear the\nflag but never set it."
+        },
+        "sandbox": {
+          "type": "boolean",
+          "deprecated": true,
+          "description": "When true, the flow is created in the account's sandbox environment.\nHonored on create only."
+        },
+        "preSave": {
+          "type": "object",
+          "description": "Pre-save hook that runs a script before persisting flow changes.",
+          "properties": {
+            "function": {
+              "type": "string",
+              "description": "Function name to invoke.",
+              "examples": [
+                "preSaveFlow"
+              ]
+            },
+            "_scriptId": {
+              "type": "string",
+              "format": "objectId",
+              "description": "Script containing the pre-save function.",
+              "examples": [
+                "66a1f2c3b4d5e6f7a8b9c0d1"
+              ]
+            }
+          }
+        },
+        "settingsForm": {
+          "type": "object",
+          "description": "Form definition for collecting flow-level settings from users in the UI.",
+          "additionalProperties": true
         }
       }
     },
-    "pageProcessors": {
-      "type": "array",
-      "description": "Sequential processing steps (imports, lookups, routers). Mutually exclusive with `routers` \u2014\nuse one or the other, not both.",
-      "items": {
-        "type": "object",
-        "description": "A processing step that operates on pages of records within a flow. Processors are\neither lookups (`type: export`) that enrich records or imports (`type: import`) that\nwrite records to a destination, and execute sequentially unless routed into branches.",
+    "building-flows_schemas_page-generator.PageGenerator": {
+      "type": "object",
+      "description": "A data source that produces pages of records for the flow. Page generators are the\nentry points of a flow; each references an export, can carry its own schedule, and\nmultiple generators can run in parallel when the flow enables it.",
+      "properties": {
+        "_exportId": {
+          "type": "string",
+          "format": "objectId",
+          "description": "Export that retrieves data from the source system. The server rejects page\ngenerator entries without a valid export reference unless the entry is a\nplaceholder still being set up (`setupInProgress: true`). A Data loader export\n(`type: simple`) is rejected here too: a flow references it through its top-level\n`_exportId`.",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
+        },
+        "schedule": {
+          "type": "string",
+          "description": "Cron expression for this specific generator, overriding the flow's main schedule —\nin the format of the flow's `schedule` (six fields, `?` first), and read by the\nscheduler the same way, a five-field value included.\nWhen omitted, the generator inherits the flow's schedule. It is read in the flow's\n`timezone`, and a flow with no flow-level `schedule` still runs on it. PATCH reaches\nthe flow-level `/schedule` and `/timezone` but not this field, so changing it is a full\nupdate of the flow.",
+          "examples": [
+            "? 5 0,6,12,18 ? * *",
+            "? 30 2 ? * *"
+          ]
+        },
+        "skipRetries": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, failed records from this generator are not retried — errors are logged\nand the flow continues. When false (the default), failed records are retried per\nplatform policy.",
+          "examples": [
+            true,
+            false
+          ]
+        },
+        "setupInProgress": {
+          "type": "boolean",
+          "description": "When true, the generator's configuration is still being set up in the UI and the step is not yet runnable.",
+          "examples": [
+            false
+          ]
+        },
+        "_keepDeltaBehindFlowId": {
+          "type": "string",
+          "format": "objectId",
+          "description": "Coordinates delta timing so this generator's checkpoint stays behind the referenced\nflow, preventing child records from being processed before their parents.",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
+        },
+        "_keepDeltaBehindExportId": {
+          "type": "string",
+          "format": "objectId",
+          "description": "Like `_keepDeltaBehindFlowId` but targets a specific export's delta timestamp.",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
+        },
+        "__startDateHelper": {
+          "type": "string",
+          "readOnly": true,
+          "description": "Server-managed scheduling bookkeeping written by the platform when a run\nstarts. Never send it: the API silently drops any client-supplied value."
+        }
+      },
+      "if": {
         "properties": {
-          "type": {
-            "type": "string",
-            "description": "Selects whether this step runs a lookup export or an import, and which reference field applies.",
-            "enum": ["export", "import"],
-            "x-enumDescriptions": {
-              "export": "Uses an export resource (configured as a lookup) for data lookup or enrichment.",
-              "import": "Uses an import resource to send data to a destination system."
+          "setupInProgress": {
+            "const": true
+          }
+        },
+        "required": [
+          "setupInProgress"
+        ]
+      },
+      "then": {},
+      "else": {
+        "required": [
+          "_exportId"
+        ]
+      }
+    },
+    "building-flows_schemas_page-processor.PageProcessor": {
+      "type": "object",
+      "description": "A processing step that operates on pages of records within a flow. Processors are\neither lookups (`type: export`) that enrich records or imports (`type: import`) that\nwrite records to a destination, and execute sequentially unless routed into branches.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Selects whether this step runs a lookup export or an import, and which reference field applies.",
+          "enum": [
+            "export",
+            "import"
+          ],
+          "examples": [
+            "export",
+            "import"
+          ],
+          "markdownEnumDescriptions": [
+            "Uses an export resource (configured as a lookup) for data lookup or enrichment.",
+            "Uses an import resource to send data to a destination system."
+          ]
+        },
+        "_exportId": {
+          "type": "string",
+          "format": "objectId",
+          "description": "Lookup export that enriches incoming records. Required when `type` is `export`;\nthe referenced export must be configured as a lookup (`isLookup: true`).",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
+        },
+        "_importId": {
+          "type": "string",
+          "format": "objectId",
+          "description": "Import that writes records to the destination system. Required when `type` is `import`.",
+          "examples": [
+            "60a2c4e6f321d800129a1a3c"
+          ]
+        },
+        "proceedOnFailure": {
+          "type": "boolean",
+          "description": "When true, a record that fails in this step still continues to the following steps\n(the UI's \"Proceed to the next application regardless\"); when false, the failed record\nstops here until it is fixed and retried. Either way the failure is recorded as an open\nerror of the flow, listed on the flow's Errors page with its retry data — the setting\nchanges the record's path, never whether the error exists.",
+          "examples": [
+            true,
+            false
+          ]
+        },
+        "responseMapping": {
+          "$ref": "#/definitions/building-flows_schemas_response-mapping.ResponseMapping"
+        },
+        "hooks": {
+          "type": "object",
+          "description": "Custom code hooks extending this processor's behavior.",
+          "properties": {
+            "postResponseMap": {
+              "type": "object",
+              "description": "Hook that runs after the step's response mapping completes. The function receives\n`options.postResponseMapData` (the records, with response mapping applied) and\n`options.responseData` (the step's per-record results, in the same order) and returns\n`postResponseMapData`, same length. What an entry holds depends on the step and on\nthe record's outcome. Import step: the entry of a record that was written carries the\n`statusCode` and the destination's reply, and no error (`errors` absent or an empty\narray). Lookup step, where no entry has a `statusCode`: the entry of a record the\nlookup returned records for carries them in `data`, and the entry of a record the\nlookup returned nothing for carries an empty `data`. In both, `errors` is an array,\nempty unless the lookup's request was refused first and answered when the platform\nsent it again: then it holds that refusal marked `resolved: true`, and the run\ncounts no error, open or resolved, for the lookup (seen on Celigo APIs connections\nfor both entries, and on a Celigo File storage connection for a lookup that\nreturned a record; a known issue, described in the guidance). The entry of a\nrecord the lookup's `inputFilter` skipped carries an empty `data`, an empty\n`errors` and `ignored: true`. A record the step failed is in neither array unless\n`proceedOnFailure` is true. Then it is included. On an import step it carries the\nfields its response mapping extracted from the failure envelope (`statusCode` 422 and\n`errors`; `id` only when the id path resolves on the destination's reply), and its\n`responseData` entry has `statusCode` 422 and `errors`, an array of\n`{code, message, source}`. On a lookup step it carries none of the step's\nresponse-mapped fields, and its entry holds only `errors` (the same array) and\n`recordId`. An error this hook raises is stored at\nretry stage `post_response_mapping`: a retry runs the hook again on the saved record\n(as response mapping left it) and the step's stored reply, without repeating the\nlookup or the destination request. On an HTTP import step of a flow — the one case\nrun (live, 2026-12-05) — the hook could not fail, skip or drop one record: an\nexception it threw failed every record of the page with the one thrown message\n(`script_error`, source `post_response_map_hook`), a return of another length failed\nevery record of the page with `invalid_extension_response`, and errors retried\ntogether were handed to the hook as one page. Not run: this hook on a lookup step,\nand on a step of an API or a Tool. On a step that has no connection of its\nown, this hook makes later steps fail in the page-processor preview (a known issue,\ndescribed in the guidance).",
+              "properties": {
+                "function": {
+                  "type": "string",
+                  "description": "Function to invoke within the referenced script.",
+                  "examples": [
+                    "enrichResponseData"
+                  ]
+                },
+                "_scriptId": {
+                  "type": "string",
+                  "format": "objectId",
+                  "description": "Script containing the hook function named in `function`.",
+                  "examples": [
+                    "60a2c4e6f321d800129a1a3c"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "setupInProgress": {
+          "type": "boolean",
+          "description": "When true, the processor's configuration is still being set up in the UI and the step is not yet runnable."
+        }
+      },
+      "if": {
+        "properties": {
+          "setupInProgress": {
+            "const": true
+          }
+        },
+        "required": [
+          "setupInProgress"
+        ]
+      },
+      "then": {},
+      "else": {
+        "required": [
+          "type"
+        ],
+        "if": {
+          "properties": {
+            "type": {
+              "const": "export"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        "then": {
+          "required": [
+            "_exportId"
+          ]
+        },
+        "else": {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "import"
+              }
             },
-            "examples": ["export", "import"]
-          },
-          "_exportId": {
-            "type": "string",
-            "format": "objectId",
-            "x-celigo-refModel": "exports",
-            "description": "Lookup export that enriches incoming records. Required when `type` is `export`;\nthe referenced export must be configured as a lookup (`isLookup: true`).",
-            "examples": ["60a2c4e6f321d800129a1a3c"],
-            "x-celigo-ai-guidance": [
-              "Required when type=\"export\". The export must be configured as a lookup\n(isLookup=true) to receive and process incoming records.\n\nCommon uses:\n- Retrieve additional details from a system\n- Validate data against a reference source\n- Enrich records with related information"
+            "required": [
+              "type"
             ]
           },
-          "_importId": {
-            "type": "string",
-            "format": "objectId",
-            "x-celigo-refModel": "imports",
-            "description": "Import that writes records to the destination system. Required when `type` is `import`.",
-            "examples": ["60a2c4e6f321d800129a1a3c"],
-            "x-celigo-ai-guidance": [
-              "Required when type=\"import\". The import defines:\n- Target system connection\n- Data mapping and transformation\n- Error handling and validation rules\n- Create/update logic"
+          "then": {
+            "required": [
+              "_importId"
             ]
-          },
-          "proceedOnFailure": {
-            "type": "boolean",
-            "description": "When true, records that fail in this processor continue to subsequent steps and the\nerror is logged. When false, failed records stop at this step.",
-            "examples": [true, false],
-            "x-celigo-ai-guidance": [
-              "When true:\n- Errors are logged but don't stop the flow\n- Subsequent processors continue execution\n- Failed records may be skipped"
-            ]
-          },
-          "responseMapping": {
+          }
+        }
+      }
+    },
+    "building-flows_schemas_response-mapping.ResponseMapping": {
+      "type": "object",
+      "description": "Merges fields from a step's response back onto the in-flight record so\ndownstream steps can read them. Applies to both lookup steps\n(`type: \"export\"`) and import steps (`type: \"import\"`); without it, the\nstep's response is discarded after the call.\n\n`fields` and `lists` are plain arrays — exactly the shape GET returns.\nEntries sent empty (`null`, `{}`, or every value `null`) are dropped on\nsave. Any other `fields` entry left with neither `extract` nor\n`generate`, or `lists` entry with neither `generate` nor `fields` —\nwhat is left of a wrapped or misspelled value such as\n`\"fields\": {\"type\": [...]}` — fails the save with 422\n`invalid_field_value`.\n\nExtract paths do NOT read the raw application response — the platform\nwraps every response in a canonical per-record envelope first, and\nextracts evaluate against that envelope:\n\n- **Lookup steps**: `{\"statusCode\": 200, \"data\": [<result records>],\n  \"errors\": []}` — `data` holds the records the lookup step returns,\n  AFTER the export's own `transform` and output `filter` have run, so\n  extracts must start from it and name transformed fields by their\n  transformed name: `data[0].name` copies a field of the first result,\n  `data` copies the whole result array. A bare result-record field name\n  (e.g. `name`) resolves to nothing and merges nothing, and so does the\n  raw response path a transform consumed. A lookup that groups its\n  results returns each group as an array inside `data`\n  (`\"data\": [[<row>, <row>]]`): `data[0][0].name` (or `data.0.0.name`)\n  reads the first row of the first group, and `data[0]` copies the group.\n  A page-processor preview (`previewPageProcessor`) fills `data` with\n  the lookup's first record only when the lookup's document in the\n  request carries no `test.limit`, and with up to `test.limit` records\n  when it does — except for a lookup upstream of the previewed step\n  whose document carries `mockOutput`, where `data` holds that mock's\n  first record whatever the limit. A test run fills it with every\n  record the lookup returns, up to `test.limit` on a `type: test`\n  lookup.\n- **Import steps**: `{\"id\": \"<destination record id>\", \"statusCode\": 200,\n  \"ignored\": false, \"errors\": [], \"_json\": <raw destination response>,\n  ...<response body fields flattened at the root>}` — use `id` for the\n  destination-assigned id and `_json.<path>` (or the flattened\n  `<path>`) for fields inside the destination's response body. The full\n  envelope (including `id`) is present on real runs and in flow-builder\n  previews; flow TEST runs never execute imports, and their envelope is\n  built from the import's saved `mockResponse`, or from the placeholder\n  `{\"id\": \"1234567890\", \"mockResponse\": \"replace me\"}` (numbered\n  `1234567890-1`, `1234567890-2`, … when a page holds several records)\n  — an `extract: \"id\"` in a test run merges that mock id, never a\n  destination record id. A step that calls a Tool (`ToolImport`) is the\n  exception: a test run runs the Tool, and the envelope is the Tool's\n  output — under `_json` and again at the root, with no `id`,\n  `statusCode`, `errors` or `ignored` — not the step's `mockResponse`.\n  Only a page-processor preview (`previewPageProcessor`) of a later\n  step reads that `mockResponse`, as saved and without copying its\n  `_json` fields to the root: over a mock that holds the Tool's output\n  under `_json` alone, `_json.<path>` finds its value and a root\n  `<path>` finds nothing. Write a `ToolImport` step's extracts as\n  `_json.<path>`, which both read (live, 2026-11-27).\n\nAn `extract` may also be a Handlebars expression. It evaluates against\nthe same envelope as a plain path, so every path inside `{{ }}` starts\nwhere the plain paths start — `{{data.0.name}}`,\n`{{#compare data.0.count \"==\" 1}}yes{{else}}no{{/compare}}`,\n`{{#if data.length}}found{{/if}}` on a lookup; `{{_json.order.id}}` or\n`{{id}}` on an import. Index arrays with dots inside Handlebars\n(`data.0.name` or `data.[0].name`; `data[0].name` renders nothing), and\nexpect a string result (`\"1\"`, `\"false\"`). There is no `record` object in\nthis context: `{{record.<anything>}}` renders nothing. Prefer a plain\npath when the value is simply copied.\n",
+      "examples": [
+        {
+          "fields": [
+            {
+              "extract": "id",
+              "generate": "ContactId"
+            }
+          ],
+          "lists": []
+        },
+        {
+          "fields": [
+            {
+              "extract": "data[0].customer.name",
+              "generate": "customerName"
+            }
+          ],
+          "lists": [
+            {
+              "generate": "matchedOrders",
+              "fields": [
+                {
+                  "extract": "data[*].id",
+                  "generate": "orderId"
+                },
+                {
+                  "extract": "data[*].total",
+                  "generate": "amount"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "fields": {
+          "type": "array",
+          "description": "Field mappings that copy individual values from the response\nenvelope onto the in-flight record.\n",
+          "items": {
             "type": "object",
-            "description": "Merges fields from a step's response back onto the in-flight record so\ndownstream steps can read them. Applies to both lookup steps\n(`type: \"export\"`) and import steps (`type: \"import\"`); without it, the\nstep's response is discarded after the call.\n\n`fields` and `lists` are plain arrays \u2014 exactly the shape GET returns.\n\nExtract paths do NOT read the raw application response \u2014 the platform\nwraps every response in a canonical per-record envelope first, and\nextracts evaluate against that envelope:\n\n- **Lookup steps**: `{\"statusCode\": 200, \"data\": [<result records>],\n  \"errors\": []}` \u2014 `data` holds the records the lookup returned, so\n  extracts must start from it: `data[0].name` copies a field of the\n  first result, `data` copies the whole result array. A bare\n  result-record field name (e.g. `name`) resolves to nothing and merges\n  nothing.\n- **Import steps**: `{\"id\": \"<destination record id>\", \"statusCode\": 200,\n  \"ignored\": false, \"errors\": [], \"_json\": <raw destination response>}` \u2014\n  use `id` for the destination-assigned id and `_json.<path>` for fields\n  inside the destination's response body. The full envelope (including\n  `id`) is present on real runs and in flow-builder previews; flow TEST\n  runs never execute imports, and their mock-built envelope carries no\n  `id` \u2014 an `extract: \"id\"` merges nothing in a test run even though it\n  works on real runs.\n",
-            "x-celigo-ai-guidance": [
-              "Send `fields` and `lists` as bare arrays, exactly as GET returns them.\nNever wrap either in an object (e.g. `\"fields\": {\"type\": [...]}`): the\nAPI does not reject that shape \u2014 it returns 200 and silently persists\n`fields: [null]` / `lists: [{\"fields\": []}]`, erasing the step's\nresponse mappings.",
-              "responseMapping is fully replaced on PUT: omitting it resets the step\nto empty `{\"fields\": [], \"lists\": []}`. Always send the complete\nintended mapping for every step.",
-              "To carry several lookup results onto the record, use `extract: \"data\"`\n(the whole result array) or a `lists` entry whose extracts use\n`data[*].x` \u2014 never `data[*].x` in `fields[].extract`, which merges\nnothing: the record simply never gains the field."
-            ],
-            "examples": [
-              {
-                "fields": [
-                  {
-                    "extract": "id",
-                    "generate": "ContactId"
-                  }
-                ],
-                "lists": []
+            "properties": {
+              "extract": {
+                "type": "string",
+                "description": "Path within the canonical response envelope to copy the value\nfrom, or a Handlebars expression over that same envelope. For\nlookup steps, paths start from the envelope's `data` array\n(`data[0].x` and `data.0.x` are equivalent; `data` alone\ncopies every result) — a lookup result field written without\nthe `data` prefix resolves to nothing. For import steps, use\nthe envelope fields `id`, `statusCode`, `ignored`, `_json.<path>`\nfor the raw response body, or the body field itself at the\nenvelope root (`orderNumber` and `_json.orderNumber` read the\nsame value). A `[*]` wildcard is not honored here — `data[*].x`\nmerges nothing; iterate arrays with `lists` instead. Inside\nHandlebars, index with dots (`{{data.0.x}}`, never\n`{{data[0].x}}`) and never use a `record.` root.\n",
+                "examples": [
+                  "data[0].customer.name",
+                  "data.0.fields.Product Name",
+                  "data",
+                  "id",
+                  "_json.orderNumber",
+                  "{{#if data.length}}found{{else}}missing{{/if}}"
+                ]
               },
-              {
-                "fields": [
-                  {
-                    "extract": "data[0].customer.name",
-                    "generate": "customerName"
-                  }
-                ],
-                "lists": [
-                  {
-                    "generate": "matchedOrders",
-                    "fields": [
-                      {
-                        "extract": "data[*].id",
-                        "generate": "orderId"
-                      },
-                      {
-                        "extract": "data[*].total",
-                        "generate": "amount"
-                      }
-                    ]
-                  }
+              "generate": {
+                "type": "string",
+                "description": "Field path on the in-flight record where the extracted value\nis stored, using dot notation for nesting. Downstream steps\nread the value at this path.\n",
+                "examples": [
+                  "customerName",
+                  "supplierDetails.supplierName",
+                  "netsuite_order_id"
                 ]
               }
-            ],
+            }
+          }
+        },
+        "lists": {
+          "type": "array",
+          "description": "Array mappings that build a target array on the in-flight record\nfrom an array inside the response envelope — one output item per\nelement of the array the item extracts mark with `[*]` (`data[*].x`\nfor lookups, `_json.<arrayPath>[*].x` for imports); an empty source\narray yields an empty target array. Not needed for one-to-many\n(fan-out) merge-back, which uses plain field mappings.\n",
+          "items": {
+            "type": "object",
             "properties": {
+              "generate": {
+                "type": "string",
+                "description": "Array field created on the in-flight record to hold the\nmapped items.\n",
+                "examples": [
+                  "orderItems",
+                  "addresses",
+                  "contacts"
+                ]
+              },
               "fields": {
                 "type": "array",
-                "description": "Field mappings that copy individual values from the response\nenvelope onto the in-flight record.\n",
+                "description": "Field mappings applied to each item of the source array to\nproduce the corresponding target-array item.\n",
                 "items": {
                   "type": "object",
                   "properties": {
                     "extract": {
                       "type": "string",
-                      "description": "Path within the canonical response envelope to copy the value\nfrom. For lookup steps, paths start from the envelope's `data`\narray (`data[0].x` and `data.0.x` are equivalent; `data` alone\ncopies every result); for import steps, use the envelope fields\n`id`, `statusCode`, `ignored`, or `_json.<path>` for the raw\nresponse body. Paths that skip the envelope (bare response\nfield names) resolve to nothing, and a `[*]` wildcard is not\nhonored here \u2014 `data[*].x` merges nothing; iterate arrays with\n`lists` instead.\n",
+                      "description": "Full envelope path to the source value, with `[*]`\nmarking the array to iterate — `data[*].productId` for a\nlookup, `_json.items[*].sku` for an import. A path without\n`[*]` (e.g. `statusCode`) repeats the same envelope value\non every item; an item-relative name (`productId`)\nresolves to nothing and produces empty objects.\n",
                       "examples": [
-                        "data[0].customer.name",
-                        "data.0.fields.Product Name",
-                        "data",
-                        "id",
-                        "_json.orderNumber"
+                        "data[*].productId",
+                        "data[*].quantity",
+                        "_json.items[*].sku"
                       ]
                     },
                     "generate": {
                       "type": "string",
-                      "description": "Field path on the in-flight record where the extracted value\nis stored, using dot notation for nesting. Downstream steps\nread the value at this path.\n",
+                      "description": "Target field within each mapped array item.",
                       "examples": [
-                        "customerName",
-                        "supplierDetails.supplierName",
-                        "netsuite_order_id"
+                        "itemId",
+                        "qty",
+                        "unitPrice"
                       ]
-                    }
-                  }
-                }
-              },
-              "lists": {
-                "type": "array",
-                "description": "Array mappings that build a target array on the in-flight record\nfrom an array inside the response envelope \u2014 one output item per\nelement of the array the item extracts mark with `[*]` (`data[*].x`\nfor lookups, `_json.<arrayPath>[*].x` for imports); an empty source\narray yields an empty target array. Not needed for one-to-many\n(fan-out) merge-back, which uses plain field mappings.\n",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "generate": {
-                      "type": "string",
-                      "description": "Array field created on the in-flight record to hold the\nmapped items.\n",
-                      "examples": ["orderItems", "addresses", "contacts"]
-                    },
-                    "fields": {
-                      "type": "array",
-                      "description": "Field mappings applied to each item of the source array to\nproduce the corresponding target-array item.\n",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "extract": {
-                            "type": "string",
-                            "description": "Full envelope path to the source value, with `[*]`\nmarking the array to iterate \u2014 `data[*].productId` for a\nlookup, `_json.items[*].sku` for an import. A path without\n`[*]` (e.g. `statusCode`) repeats the same envelope value\non every item; an item-relative name (`productId`)\nresolves to nothing and produces empty objects.\n",
-                            "examples": [
-                              "data[*].productId",
-                              "data[*].quantity",
-                              "_json.items[*].sku"
-                            ]
-                          },
-                          "generate": {
-                            "type": "string",
-                            "description": "Target field within each mapped array item.",
-                            "examples": ["itemId", "qty", "unitPrice"]
-                          }
-                        }
-                      }
                     }
                   }
                 }
               }
             }
-          },
-          "hooks": {
-            "type": "object",
-            "description": "Custom code hooks extending this processor's behavior.",
-            "properties": {
-              "postResponseMap": {
-                "type": "object",
-                "description": "Hook that runs after the step's response mapping completes.",
-                "properties": {
-                  "function": {
-                    "type": "string",
-                    "description": "Function to invoke within the referenced script.",
-                    "examples": ["enrichResponseData"]
-                  },
-                  "_scriptId": {
-                    "type": "string",
-                    "format": "objectId",
-                    "x-celigo-refModel": "scripts",
-                    "description": "Script containing the hook function named in `function`.",
-                    "examples": ["60a2c4e6f321d800129a1a3c"]
-                  }
-                }
-              }
-            }
-          },
-          "setupInProgress": {
-            "type": "boolean",
-            "description": "When true, the processor's configuration is still being set up in the UI and the step is not yet runnable."
           }
+        }
+      }
+    },
+    "building-flows_schemas_router.Router": {
+      "type": "object",
+      "description": "Directs records into branches. A router comes in two shapes, told apart by whether\n`routeRecordsTo` and `routeRecordsUsing` are set: a **branching router** sets both and has two\nor more branches, each taking the records its `inputFilter` (or the router's `script`)\nmatches — the router node you see in Flow Builder; a **pass-through router** sets neither and\nhas exactly one branch that every record goes straight through — not drawn in Flow Builder,\nit is the joint that holds the steps before the first branching router and that merges\nbranches back into shared steps (branches rejoin only by pointing `nextRouterId` at the same\nrouter). A flow with no branching needs no routers — its steps go in top-level\n`pageProcessors` — unless it is abstract (`isAbstract`), where top-level `pageProcessors` are\nrejected and the chain sits in one pass-through router.\n",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 36,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Unique identifier for this router within the flow.\n\nUsed to reference this router from branches (`branches[].nextRouterId`)\nwhen chaining routers. Must be unique within the flow's router collection.\nUse at most 36 letters, digits, underscores and hyphens: a longer id, or one\nwith a space or a period, fails the save with 422 (\"Router id is missing or\ncontains more than 36 characters or invalid characters. Please correct the\nrouter id.\").\n",
+          "examples": [
+            "router_001",
+            "customer_type_router"
+          ]
         },
-        "if": {
+        "name": {
+          "type": "string",
+          "description": "Human-readable name for the router.\n\nDisplayed in the UI and logs to help identify the router's purpose.\n",
+          "examples": [
+            "Customer Type Router",
+            "Order Status Router"
+          ]
+        },
+        "routeRecordsTo": {
+          "type": "string",
+          "description": "How many branches a record may continue down. Set together with `routeRecordsUsing` on a\nbranching router; leave both unset on a one-branch pass-through router.",
+          "enum": [
+            "first_matching_branch",
+            "all_matching_branches"
+          ],
+          "examples": [
+            "first_matching_branch"
+          ],
+          "markdownEnumDescriptions": [
+            "Routes each record to only the first branch whose criteria match.",
+            "Routes each record to every branch whose criteria match, creating copies."
+          ]
+        },
+        "routeRecordsUsing": {
+          "type": "string",
+          "description": "How a branching router decides which branch a record matches. Set together with\n`routeRecordsTo`; leave both unset on a one-branch pass-through router.",
+          "enum": [
+            "input_filters",
+            "script"
+          ],
+          "examples": [
+            "input_filters"
+          ],
+          "markdownEnumDescriptions": [
+            "Evaluate routing criteria using declarative filter expressions.",
+            "Evaluate routing criteria using a custom JavaScript function."
+          ]
+        },
+        "script": {
+          "type": "object",
+          "description": "Script configuration when routeRecordsUsing=\"script\".\n\nEnables custom routing logic that can't be expressed with filters.\n",
           "properties": {
-            "setupInProgress": {
-              "const": true
-            }
-          },
-          "required": ["setupInProgress"]
-        },
-        "then": {},
-        "else": {
-          "required": ["type"],
-          "if": {
-            "properties": {
-              "type": {
-                "const": "export"
-              }
+            "_scriptId": {
+              "type": "string",
+              "format": "objectId",
+              "description": "Reference to the script resource",
+              "examples": [
+                "60a2c4e6f321d800129a1a3c"
+              ]
             },
-            "required": ["type"]
-          },
-          "then": {
-            "required": ["_exportId"]
-          },
-          "else": {
-            "if": {
-              "properties": {
-                "type": {
-                  "const": "import"
-                }
-              },
-              "required": ["type"]
-            },
-            "then": {
-              "required": ["_importId"]
+            "function": {
+              "type": "string",
+              "description": "Function in the script that picks each record's branches. It receives the record as\n`options.record` and returns the zero-based positions of the chosen branches in\n`branches` as an array of integers, such as `[0]`, or `[0, 1]` under\n`all_matching_branches`; an empty array routes the record down no branch, without an error.",
+              "examples": [
+                "routeByCustomerType",
+                "calculateBranch"
+              ]
             }
           }
         },
-        "x-celigo-ai-guidance": [
-          "Page processors can be exports (for lookups), imports (for data loading), or references\nto routers for conditional processing. They execute sequentially unless part of a router branch."
-        ]
-      }
-    },
-    "routers": {
-      "type": "array",
-      "description": "Routing configurations that direct records to conditional branches. Mutually exclusive with\ntop-level `pageProcessors` \u2014 use one or the other, not both.",
-      "items": {
-        "type": "object",
-        "description": "Configuration for conditional routing that directs records to different processing branches.\n\nRouters evaluate each record against defined criteria and route them to appropriate branches\nfor specialized processing. This enables complex business logic and conditional workflows.\n",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Unique identifier for this router within the flow.\n\nUsed to reference this router from branches (`branches[].nextRouterId`)\nwhen chaining routers. Must be unique within the flow's router collection.\n",
-            "examples": ["router_001", "customer_type_router"]
-          },
-          "name": {
-            "type": "string",
-            "description": "Human-readable name for the router.\n\nDisplayed in the UI and logs to help identify the router's purpose.\n",
-            "examples": ["Customer Type Router", "Order Status Router"]
-          },
-          "routeRecordsTo": {
-            "type": "string",
-            "description": "Strategy for routing records to branches.",
-            "enum": ["first_matching_branch", "all_matching_branches"],
-            "x-enumDescriptions": {
-              "first_matching_branch": "Routes each record to only the first branch whose criteria match.",
-              "all_matching_branches": "Routes each record to every branch whose criteria match, creating copies."
-            },
-            "default": "first_matching_branch",
-            "examples": ["first_matching_branch"]
-          },
-          "routeRecordsUsing": {
-            "type": "string",
-            "description": "Method used to evaluate routing criteria.",
-            "enum": ["input_filters", "script"],
-            "x-enumDescriptions": {
-              "input_filters": "Evaluate routing criteria using declarative filter expressions.",
-              "script": "Evaluate routing criteria using a custom JavaScript function."
-            },
-            "default": "input_filters",
-            "examples": ["input_filters"]
-          },
-          "script": {
-            "type": "object",
-            "description": "Script configuration when routeRecordsUsing=\"script\".\n\nEnables custom routing logic that can't be expressed with filters.\n",
-            "properties": {
-              "_scriptId": {
-                "type": "string",
-                "format": "objectId",
-                "x-celigo-refModel": "scripts",
-                "description": "Reference to the script resource",
-                "examples": ["60a2c4e6f321d800129a1a3c"]
-              },
-              "function": {
-                "type": "string",
-                "description": "Function name that returns the branch name for each record",
-                "examples": ["routeByCustomerType", "calculateBranch"]
-              }
-            }
-          },
-          "branches": {
-            "type": "array",
-            "description": "List of branches that define different processing paths.\n\nEach branch has its own criteria and processing steps. Records are evaluated\nagainst branch criteria in the order defined.\n",
-            "items": {
-              "type": "object",
-              "description": "Configuration for a single branch within a router that defines criteria and processing steps.\n\nEach branch represents a conditional path that records can take based on matching criteria.\nBranches are evaluated in order, and records are routed based on the router's strategy.\n",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "description": "Unique name for this branch within the router.\n\nUsed for:\n- Identification in logs and monitoring\n- Reference in custom routing scripts\n- Display in the UI\n\nShould be descriptive of the branch's purpose or criteria.\n",
-                  "examples": [
-                    "enterprise_customers",
-                    "high_priority",
-                    "needs_approval"
-                  ]
-                },
-                "description": {
-                  "type": "string",
-                  "description": "Optional description explaining the branch's purpose and criteria.\n\nHelps document:\n- What types of records this branch handles\n- Business logic or rules applied\n- Why this branch exists\n",
-                  "examples": [
-                    "Handles enterprise customers with annual revenue > $1M",
-                    "Routes orders requiring manual approval"
-                  ]
-                },
-                "inputFilter": {
-                  "type": "object",
-                  "description": "Filter criteria that determines which records match this branch.\n\nOnly used when the router's routeRecordsUsing=\"inputFilter\".\nRecords matching these criteria will be routed to this branch.\n",
-                  "properties": {
-                    "version": {
-                      "type": "string",
-                      "description": "Version of the filter expression language",
-                      "examples": ["1.0", "2.0"]
-                    },
-                    "rules": {
-                      "type": "array",
-                      "description": "Filter expression array defining the matching criteria, in the platform's\nprefix-notation filter DSL: the first element is an operator name and the\nremaining elements are its operands, which may themselves be nested\nexpression arrays.\n\n```\n[operator, operand1, operand2, ...]\n```\n\nUses the same expression language as export/import filters\n(`Filter.expression.rules`): comparison operators (`equals`, `notequals`,\n`greaterthan`, `lessthan`, `startswith`, `contains`, `isempty`, `matches`, ...),\nlogical operators (`and`, `or`, `not`), field access (`extract`, `settings`)\nand type conversions (`string`, `number`, `boolean`, `epochtime`).\n\nExample \u2014 route records whose `isDeleted` field is the string \"false\":\n```json\n[\"equals\", [\"string\", [\"extract\", \"isDeleted\"]], \"false\"]\n```\n",
-                      "items": {
-                        "oneOf": [
-                          {
-                            "title": "String",
-                            "type": "string"
-                          },
-                          {
-                            "title": "Number",
-                            "type": "number"
-                          },
-                          {
-                            "title": "Boolean",
-                            "type": "boolean"
-                          },
-                          {
-                            "title": "Null",
-                            "type": "null"
-                          },
-                          {
-                            "title": "Object",
-                            "type": "object"
-                          },
-                          {
-                            "title": "Array",
-                            "type": "array"
-                          }
-                        ]
-                      },
-                      "examples": [
-                        ["equals", ["string", ["extract", "source"]], "web"]
-                      ]
-                    }
-                  }
-                },
-                "pageProcessors": {
-                  "type": "array",
-                  "description": "List of processors that execute for records routed to this branch.\n\nThese processors:\n- Execute in sequence for records matching this branch\n- Can include exports, imports, or nested routers\n- Have the same structure as flow-level page processors\n- Continue until completion or error (unless proceedOnFailure is set)\n",
-                  "items": {
-                    "_circularRef": "./page-processor.yml#/PageProcessor"
-                  },
-                  "x-celigo-canon": {
-                    "decision": "not-required",
-                    "reason": "Server accepts a bare name-only branch and normalizes pageProcessors to an empty array \u2014 universal production presence is server-fill, not a client requirement.",
-                    "method": "live-probe",
-                    "verified": "2026-07-03"
-                  }
-                },
-                "nextRouterId": {
-                  "type": "string",
-                  "description": "Chains this branch to another router: after the branch's pageProcessors\ncomplete, records continue to the router whose `id` matches this value.\n\nEnables sequential routing decisions where records pass through multiple\nrouters for complex branching logic. The server validates the reference \u2014\na value that does not match any router `id` in the flow is rejected with\na 422 (\"Invalid nextRouterId is defined on the branch\").\n",
-                  "examples": ["router_002"]
-                },
-                "branchId": {
-                  "type": "string",
-                  "description": "Stable identifier for this branch, used to correlate branch-level state\n(for example dashboards and error reporting) across saves. Generated by\nthe server when omitted; a client-supplied value is kept as-is.\n",
-                  "examples": ["El8lWTezixy"]
-                }
-              },
-              "required": ["name"]
-            }
-          }
-        },
-        "required": ["id", "branches"]
-      }
-    },
-    "_exportId": {
-      "type": "string",
-      "format": "objectId",
-      "x-celigo-refModel": "exports",
-      "description": "Source export of a simple (single source, single destination) flow \u2014 the legacy\npre-flow-builder model still produced by Data Loader flows. Paired with `_importId`\ninstead of `pageGenerators`/`pageProcessors`; the server accepts and serves both\nforms. Prefer `pageGenerators` for new flows.",
-      "examples": ["60a2c4e6f321d800129a1a3c"]
-    },
-    "_importId": {
-      "type": "string",
-      "format": "objectId",
-      "x-celigo-refModel": "imports",
-      "description": "Destination import of a simple (single source, single destination) flow \u2014 the legacy\npre-flow-builder model still produced by Data Loader flows. Paired with `_exportId`\ninstead of `pageGenerators`/`pageProcessors`. Prefer `pageProcessors` for new flows.",
-      "examples": ["60a2c4e6f321d800129a1a3c"]
-    },
-    "_runNextFlowIds": {
-      "type": ["array", "null"],
-      "description": "Flow IDs to trigger after this flow completes successfully. Accepts null as\nequivalent to an empty list (the server also serves null on documents saved\nthat way).",
-      "items": {
-        "type": "string",
-        "format": "objectId",
-        "x-celigo-refModel": "flows"
-      },
-      "examples": [["5f8d43a1b9e5a80011a35f2d", "5f8d43a1b9e5a80011a35f2e"]],
-      "x-celigo-canon": {
-        "decision": "not-required",
-        "reason": "Universal presence in stored docs is a UI-written default \u2014 the server accepts a minimal name-only flow without adding it.",
-        "method": "live-probe",
-        "verified": "2026-07-03"
-      }
-    },
-    "_runNextExportIds": {
-      "type": "array",
-      "description": "Specific exports in other flows to trigger after completion.",
-      "items": {
-        "type": "object",
-        "properties": {
-          "_flowId": {
-            "type": "string",
-            "format": "objectId",
-            "x-celigo-refModel": "flows",
-            "description": "Flow containing the export to trigger.",
-            "examples": ["5f8d43a1b9e5a80011a35f2d"]
-          },
-          "_exportId": {
-            "type": "string",
-            "format": "objectId",
-            "x-celigo-refModel": "exports",
-            "description": "Export to execute.",
-            "examples": ["60a2c4e6f321d800129a1a3c"]
+        "branches": {
+          "type": "array",
+          "description": "List of branches that define different processing paths.\n\nEach branch has its own criteria and processing steps. Records are evaluated\nagainst branch criteria in the order defined.\n",
+          "items": {
+            "$ref": "#/definitions/building-flows_schemas_branch.Branch"
           }
         }
       },
-      "x-celigo-canon": {
-        "decision": "not-required",
-        "reason": "Universal presence in stored docs is a UI-written default \u2014 the server accepts a minimal name-only flow without adding it.",
-        "method": "live-probe",
-        "verified": "2026-07-03"
-      }
+      "required": [
+        "id",
+        "branches"
+      ]
     },
-    "externalId": {
-      "type": ["string", "null"],
-      "description": "External identifier for correlating the flow with a record in another system.",
-      "examples": ["CUST-SYNC-001"]
-    },
-    "wizardState": {
-      "type": "string",
-      "enum": ["step2", "step3", "done"],
-      "x-enumDescriptions": {
-        "step2": "The flow setup wizard is on its second step.",
-        "step3": "The flow setup wizard is on its third step.",
-        "done": "The flow setup wizard has been completed."
-      },
-      "description": "Tracks how far the user has progressed through the flow setup wizard in the UI.",
-      "examples": ["done"]
-    },
-    "settings": {
+    "building-flows_schemas_branch.Branch": {
       "type": "object",
-      "description": "Custom key-value settings for this flow. At runtime the flow's steps read them\nunder the fixed scope key `flow` \u2014 e.g. the Handlebars expression\n`{{settings.flow.batchSize}}`, the Mapper 2.0 envelope path\n`$.settings.flow.batchSize`, or `options.settings.flow` in script hooks.",
-      "additionalProperties": true,
-      "x-celigo-canon": {
-        "decision": "no-constraint",
-        "reason": "Freeform user/integrator payload \u2014 interiors deliberately unconstrained per the campaign rule; do not model keys.",
-        "method": "documented-contract",
-        "verified": "2026-07-03"
+      "description": "Configuration for a single branch within a router that defines criteria and processing steps.\n\nEach branch represents a conditional path that records can take based on matching criteria.\nBranches are evaluated in order, and records are routed based on the router's strategy.\n",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Label for the branch, unique within the router. On a branching router it is shown on\nthe Flow Builder canvas and appears in logs — make it describe the branch's purpose. A\nrouting script picks branches by their position in the router's `branches`, never by\nname. The single branch of a pass-through router has no visible label; the server\nstores an empty string when the name is omitted.\n",
+          "examples": [
+            "enterprise_customers",
+            "high_priority",
+            "needs_approval"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional description explaining the branch's purpose and criteria.\n\nHelps document:\n- What types of records this branch handles\n- Business logic or rules applied\n- Why this branch exists\n",
+          "examples": [
+            "Handles enterprise customers with annual revenue > $1M",
+            "Routes orders requiring manual approval"
+          ]
+        },
+        "inputFilter": {
+          "type": "object",
+          "description": "Filter criteria that determines which records match this branch.\n\nOnly used when the router's `routeRecordsUsing` is `input_filters`.\nRecords matching these criteria will be routed to this branch. A branch\nwithout an `inputFilter` matches every record, so under\n`first_matching_branch` the catch-all branch goes last. Each record is\nevaluated once, as a whole: after a step with `oneToMany` it is the record\nwith its children re-joined, never one child.\n\nSend `version` and `rules` directly on `inputFilter` — not inside the\n`{type: \"expression\", expression: {...}}` wrapper that export and import\nfilters use. A wrapped filter (no top-level `rules`, and a non-empty\n`expression` or `script` object) fails the save with 422\n`invalid_router_branch_input_filter` \"routers[0].branches[1].inputFilter uses\nthe export/import filter wrapper { type, expression }. A router branch\ninputFilter takes the expression fields directly: { version: \"1\", rules: [...] }.\"\nThe same check covers the branches under `overrides.routers`.\n",
+          "properties": {
+            "version": {
+              "type": "string",
+              "enum": [
+                "1"
+              ],
+              "description": "Version of the filter format used by `rules`, the same version export and import filters use.",
+              "examples": [
+                "1"
+              ],
+              "markdownEnumDescriptions": [
+                "Version 1 of the Celigo expression-based filter format."
+              ]
+            },
+            "rules": {
+              "type": "array",
+              "description": "Filter expression array defining the matching criteria, in the platform's\nprefix-notation filter DSL: the first element is an operator name and the\nremaining elements are its operands, which may themselves be nested\nexpression arrays.\n\n```\n[operator, operand1, operand2, ...]\n```\n\nUses the same expression language as export/import filters\n(`Filter.expression.rules`): comparison operators (`equals`, `notequals`,\n`greaterthan`, `lessthan`, `startswith`, `contains`, `empty`, `matches`, ...),\nlogical operators (`and`, `or`, `not`), field access (`extract`, `settings`)\nand type conversions (`string`, `number`, `boolean`, `epochtime`).\n\nEvery `extract` must be wrapped in a type conversion. A bare\n`[\"extract\", \"<field>\"]` is refused when the flow is saved, with 422 \"Field\noperation extract must be called by a Type Conversion Operation but was called\nby equals.\" (the message names the operator that held it).\n\nA Handlebars operand renders here as it does in `Filter.expression.rules`,\nHTML-escaped the same way. A helper that needs its argument\n(`\"{{jsonSerialize record.flag}}\"`) makes the branch not match a record that lacks\nthe field wherever the helper is evaluated, which includes a two-operand `or`\nwhose other operand is true (`and` and `or` always evaluate their first two\noperands): the record goes to the next branch that takes it, and a test run\nrecords `HANDLEBARS_EVALUATION_ERROR` (source `connector`) for it on the router's\nstep and on the step before the router. A type-converted `extract` of the missing\nfield raises no error.\n\nExample — route records whose `isDeleted` field is the string \"false\":\n```json\n[\"equals\", [\"string\", [\"extract\", \"isDeleted\"]], \"false\"]\n```\n",
+              "items": {
+                "oneOf": [
+                  {
+                    "title": "String",
+                    "type": "string"
+                  },
+                  {
+                    "title": "Number",
+                    "type": "number"
+                  },
+                  {
+                    "title": "Boolean",
+                    "type": "boolean"
+                  },
+                  {
+                    "title": "Null",
+                    "type": "null"
+                  },
+                  {
+                    "title": "Object",
+                    "type": "object"
+                  },
+                  {
+                    "title": "Array",
+                    "type": "array"
+                  }
+                ]
+              },
+              "examples": [
+                [
+                  "equals",
+                  [
+                    "string",
+                    [
+                      "extract",
+                      "source"
+                    ]
+                  ],
+                  "web"
+                ]
+              ]
+            }
+          }
+        },
+        "pageProcessors": {
+          "type": "array",
+          "description": "List of processors that execute for records routed to this branch.\n\nThese processors:\n- Execute in sequence for records matching this branch\n- Can include exports, imports, or nested routers\n- Have the same structure as flow-level page processors\n- Continue until completion or error (unless proceedOnFailure is set)\n",
+          "items": {
+            "$ref": "#/definitions/building-flows_schemas_page-processor.PageProcessor"
+          }
+        },
+        "nextRouterId": {
+          "type": "string",
+          "description": "Chains this branch to another router: after the branch's pageProcessors\ncomplete, records continue to the router whose `id` matches this value.\n\nEnables sequential routing decisions where records pass through multiple\nrouters for complex branching logic. The server validates the reference —\na value that does not match any router `id` in the flow is rejected with\na 422 (\"Invalid nextRouterId is defined on the branch\").\n",
+          "examples": [
+            "router_002"
+          ]
+        },
+        "branchId": {
+          "type": "string",
+          "description": "Stable identifier for this branch, used to correlate branch-level state\n(for example dashboards and error reporting) across saves. Generated by\nthe server when omitted; a client-supplied value is kept as-is.\n",
+          "examples": [
+            "El8lWTezixy"
+          ]
+        }
       }
     },
-    "runPageGeneratorsInParallel": {
-      "type": "boolean",
-      "description": "When true, all page generators start simultaneously instead of sequentially.",
-      "examples": [true, false]
-    },
-    "autoResolveMatchingTraceKeys": {
-      "type": "boolean",
-      "default": true,
-      "description": "When true, a new error for a record whose trace key already has open errors on the same step\nauto-resolves the older ones, a later success for that record auto-resolves its open errors,\nand errors classified `intermittent` are retried automatically \u2014 up to four attempts, the\nfirst about 30 minutes after the error.",
-      "examples": [true, false],
-      "x-celigo-ai-guidance": [
-        "Both behaviors hang off this one flag \u2014 off means repeated failures of a record stay open and intermittent errors get no automatic retries; never turn it off as a fix for \"duplicate\" errors (those come from the destination, not from trace keys).",
-        "Intermittent auto-retry does not depend on the trace key \u2014 errors with a blank trace key are scheduled and retried the same way; a blank key only loses the duplicate collapse."
-      ],
-      "x-celigo-canon": {
-        "decision": "not-required",
-        "reason": "The server stamps true on every create that omits it (integration-scoped creates included), so a request never needs to send it \u2014 the stored value is a server default, not a UI artifact.",
-        "method": "live-probe",
-        "verified": "2026-09-10"
-      }
-    },
-    "isAbstract": {
-      "type": "boolean",
-      "description": "Marks this as an abstract (multi-instance) flow \u2014 a reusable template that cannot be\nexecuted directly. Instance flows reference it via `_abstractFlowId` and provide `overrides`.\n\nConstraints: top-level `pageProcessors` are not allowed (use `routers`), cannot reference\nanother abstract flow, cannot be a \"run next\" target, and cannot be unset while instances exist.",
-      "examples": [true, false]
-    },
-    "_abstractFlowId": {
-      "type": "string",
-      "format": "objectId",
-      "x-celigo-refModel": "flows",
-      "description": "Abstract flow this instance inherits from. Immutable once set. The instance inherits\nthe flow graph and uses `overrides` to customize connections, schedules, and hooks.",
-      "x-celigo-ai-guidance": [
-        "When `_abstractFlowId` is set the flow is an instance:\ncustomize it only through `overrides`.\nDo not set `pageGenerators`, `pageProcessors`, `routers`,\nor `runPageGeneratorsInParallel` on the instance \u2014 they are inherited from the abstract flow."
-      ],
-      "examples": ["60a2c4e6f321d800129a1a3c"]
-    },
-    "overrides": {
+    "building-flows_schemas_overrides.Overrides": {
       "type": "object",
       "description": "Configuration overrides for flows that inherit from abstract flows.\n\nWhen a flow inherits from an abstract flow template, this object allows selective\noverriding of inherited configuration while maintaining the base structure.\n",
       "properties": {
         "name": {
           "type": "string",
           "description": "Override for the flow's display name",
-          "examples": ["Production Customer Sync", "Test Environment Flow"]
+          "examples": [
+            "Production Customer Sync",
+            "Test Environment Flow"
+          ]
         },
         "description": {
           "type": "string",
           "description": "Override for the flow's description",
-          "examples": ["Production version of the customer sync template"]
+          "examples": [
+            "Production version of the customer sync template"
+          ]
         },
         "settings": {
           "type": "object",
           "description": "Override for custom flow settings.\n\nAllows modifying specific settings while inheriting others from\nthe abstract flow template.\n",
-          "additionalProperties": true,
-          "x-celigo-canon": {
-            "decision": "no-constraint",
-            "reason": "Freeform user/integrator payload \u2014 interiors deliberately unconstrained per the campaign rule; do not model keys.",
-            "method": "documented-contract",
-            "verified": "2026-07-03"
-          }
+          "additionalProperties": true
         },
         "timezone": {
           "type": "string",
-          "description": "Override for the flow's schedule timezone",
-          "examples": ["America/Chicago", "Europe/Paris"]
+          "description": "Override for the flow's schedule timezone. Must be a name the IANA time zone database\nrecognizes: a write that sets anything else fails with 422 `invalid_value` (\"<value> is\nnot a recognized IANA time zone name for overrides.timezone.\"). An empty string is not\nchecked.",
+          "examples": [
+            "America/Chicago",
+            "Europe/Paris"
+          ]
         },
         "_runNextFlowIds": {
           "type": "array",
@@ -711,15 +905,17 @@
             "properties": {
               "_flowId": {
                 "type": "string",
-                "x-celigo-refModel": "flows",
                 "description": "The flow containing the export",
-                "examples": ["5f8d43a1b9e5a80011a35f2d"]
+                "examples": [
+                  "5f8d43a1b9e5a80011a35f2d"
+                ]
               },
               "_exportId": {
                 "type": "string",
-                "x-celigo-refModel": "exports",
                 "description": "The specific export to trigger",
-                "examples": ["60a2c4e6f321d800129a1a3c"]
+                "examples": [
+                  "60a2c4e6f321d800129a1a3c"
+                ]
               }
             }
           }
@@ -741,62 +937,74 @@
               "_abstractId": {
                 "type": "string",
                 "description": "ID of the abstract connection being overridden",
-                "examples": ["abstract_salesforce_conn"]
+                "examples": [
+                  "abstract_salesforce_conn"
+                ]
               },
               "_id": {
                 "type": "string",
-                "x-celigo-refModel": "connections",
                 "description": "Concrete connection ID to use instead",
-                "examples": ["60a2c4e6f321d800129a1a3c"]
+                "examples": [
+                  "60a2c4e6f321d800129a1a3c"
+                ]
               },
               "_borrowConcurrencyFromConnectionId": {
                 "type": "string",
-                "x-celigo-refModel": "connections",
                 "description": "Optional connection to share concurrency limits with.\n\nUseful when multiple connections access the same system\nand need to share rate limiting.\n",
-                "examples": ["60a2c4e6f321d800129a1a3d"]
+                "examples": [
+                  "60a2c4e6f321d800129a1a3d"
+                ]
               }
             }
           }
         },
         "exports": {
           "type": "array",
-          "description": "Override configurations for exports in the abstract flow.\n\nAllows customizing export behavior while maintaining the flow structure.\n",
+          "description": "Override configurations for exports in the abstract flow.\n\nAllows customizing export behavior while maintaining the flow structure. Each entry needs\nat least one field besides `_abstractId`; an entry with only `_abstractId` fails with 422\n(\"Export override must include at least one field in addition to _abstractId\").\n",
           "items": {
             "type": "object",
             "properties": {
               "_abstractId": {
                 "type": "string",
                 "description": "ID of the abstract export being overridden",
-                "examples": ["abstract_customer_export"]
+                "examples": [
+                  "abstract_customer_export"
+                ]
               },
               "_id": {
                 "type": "string",
-                "x-celigo-refModel": "exports",
-                "description": "Concrete export ID to use (if replacing entirely)",
-                "examples": ["60a2c4e6f321d800129a1a3c"]
+                "description": "Existing export that replaces the abstract flow's export on this instance. This is\nhow an instance gets its own webhook URL: instances that keep the abstract flow's\nlistener share its URL, and one request to it runs every enabled instance.",
+                "examples": [
+                  "60a2c4e6f321d800129a1a3c"
+                ]
               },
               "_connectionId": {
                 "type": "string",
-                "x-celigo-refModel": "connections",
                 "description": "Override the connection used by this export",
-                "examples": ["60a2c4e6f321d800129a1a3c"]
+                "examples": [
+                  "60a2c4e6f321d800129a1a3c"
+                ]
               },
               "_keepDeltaBehindFlowId": {
                 "type": "string",
-                "x-celigo-refModel": "flows",
                 "description": "Override delta synchronization settings",
-                "examples": ["5f8d43a1b9e5a80011a35f2d"]
+                "examples": [
+                  "5f8d43a1b9e5a80011a35f2d"
+                ]
               },
               "_keepDeltaBehindExportId": {
                 "type": "string",
-                "x-celigo-refModel": "exports",
                 "description": "Override delta synchronization settings",
-                "examples": ["66a1f2c3b4d5e6f7a8b9c0d1"]
+                "examples": [
+                  "66a1f2c3b4d5e6f7a8b9c0d1"
+                ]
               },
               "schedule": {
                 "type": "string",
                 "description": "Replaces the page generator's schedule for this instance, in the same\nCeligo 6-field cron format as the flow-level `schedule`. Parsed on every\nwrite regardless of `disabled`; an unparseable expression fails with\n`422 invalid_value` at `overrides.exports[i].schedule`.",
-                "examples": ["? 5 0,4,8,12,16,20 ? * *"]
+                "examples": [
+                  "? 5 0,4,8,12,16,20 ? * *"
+                ]
               },
               "skipRetries": {
                 "type": "boolean",
@@ -811,15 +1019,18 @@
               },
               "proceedOnFailure": {
                 "type": "boolean",
-                "description": "Override error handling behavior"
+                "description": "Overrides the step's `proceedOnFailure` — whether a failed record continues to\nthe following steps. The failure is an open error of the flow either way."
               },
               "responseMapping": {
-                "_circularRef": "./response-mapping.yml#/ResponseMapping"
+                "$ref": "#/definitions/building-flows_schemas_response-mapping.ResponseMapping"
               },
               "pageSize": {
                 "type": "integer",
                 "description": "Override page size for this export",
-                "examples": [100, 500]
+                "examples": [
+                  100,
+                  500
+                ]
               },
               "dataURITemplate": {
                 "type": "string",
@@ -844,7 +1055,7 @@
                   "rules": {
                     "type": "object",
                     "additionalProperties": true,
-                    "description": "Filter expression defining the matching criteria, in prefix notation \u2014 the operator first, followed by its operands, which may be nested expressions."
+                    "description": "Filter expression defining the matching criteria, in prefix notation — the operator first, followed by its operands, which may be nested expressions."
                   }
                 }
               },
@@ -861,7 +1072,7 @@
                 "properties": {
                   "limit": {
                     "type": "integer",
-                    "description": "Overrides the test-mode record cap on the abstract flow's export \u2014 the total number of records a test run processes."
+                    "description": "Overrides the test-mode record cap on the abstract flow's export — the total number of records a test run processes."
                   }
                 }
               },
@@ -871,7 +1082,7 @@
                 "properties": {
                   "dateField": {
                     "type": "string",
-                    "description": "Overrides the delta date field on the abstract flow's export \u2014 the record timestamp field(s) compared against the last successful run time to identify changed records. Accepts a single field or multiple comma-separated fields."
+                    "description": "Overrides the delta date field on the abstract flow's export — the record timestamp field(s) compared against the export's checkpoint, `{{lastExportDateTime}}`, to identify changed records. Accepts a single field or multiple comma-separated fields."
                   },
                   "dateFormat": {
                     "type": "string",
@@ -879,11 +1090,11 @@
                   },
                   "startDate": {
                     "type": "string",
-                    "description": "Overrides the fixed start timestamp used for the delta window on the abstract flow's export, in place of the last successful run time."
+                    "description": "Overrides the abstract flow's export `delta.startDate` -- the lower bound of the export's first run in the flow; later runs start from the export's checkpoint."
                   },
                   "lagOffset": {
                     "type": "integer",
-                    "description": "Overrides the buffer in milliseconds subtracted from the last successful run timestamp, creating an overlapping window that catches late-propagating records."
+                    "description": "Overrides the abstract flow's export `delta.lagOffset` -- milliseconds taken off both ends of a delta window once the export has a checkpoint, so records reach a run that much later. While the value stays the same, windows don't overlap; raising it re-reads the added span once, and lowering it skips the removed span. Never negative (once the export has a checkpoint, that moves the window into the future and skips records)."
                   },
                   "endDateField": {
                     "type": "string",
@@ -897,7 +1108,7 @@
                 "properties": {
                   "booleanField": {
                     "type": "string",
-                    "description": "Overrides the once-mode tracking field on the abstract flow's export \u2014 the boolean field in the source system that is false for unprocessed records and set to true after successful processing."
+                    "description": "Overrides the once-mode tracking field on the abstract flow's export — the boolean field in the source system that is false for unprocessed records and set to true after successful processing."
                   }
                 }
               },
@@ -929,7 +1140,7 @@
                   },
                   "path": {
                     "type": "string",
-                    "description": "Overrides the location of the verification token on the abstract flow's webhook export \u2014 a JSON path into the request body or a query parameter name."
+                    "description": "Overrides the location of the verification token on the abstract flow's webhook export — a JSON path into the request body or a query parameter name."
                   },
                   "key_crypt": {
                     "type": "string",
@@ -957,11 +1168,11 @@
                   },
                   "successStatusCode": {
                     "type": "integer",
-                    "description": "Overrides the HTTP status code returned to the webhook caller after successful processing."
+                    "description": "Overrides the HTTP status code returned to the webhook caller when its request is accepted."
                   },
                   "successBody": {
                     "type": "string",
-                    "description": "Overrides the response body returned to the webhook caller after successful processing; ignored when the status code is 204."
+                    "description": "Overrides the response body returned to the webhook caller when its request is accepted; ignored when the status code is 204."
                   },
                   "successMediaType": {
                     "type": "string",
@@ -985,7 +1196,7 @@
               },
               "hooks": {
                 "type": "object",
-                "description": "Override hook configurations"
+                "description": "Overrides which script runs for a hook of this step on the instance. Each key is a\nhook name — one of the export's own hooks (such as `preSavePage` or `preParse`)\nor, on a lookup step, the flow step's `postResponseMap` — and its value replaces\nthat hook's `function` and `_scriptId`. Keys merge with the abstract flow's hook,\nso a value that sets only `_scriptId` keeps the inherited `function`."
               },
               "transform": {
                 "type": "object",
@@ -1034,32 +1245,33 @@
               },
               "_connectionId": {
                 "type": "string",
-                "x-celigo-refModel": "connections",
                 "description": "Override the connection used by this import",
-                "examples": ["5f7c579b6411271af4e7cefb"]
+                "examples": [
+                  "5f7c579b6411271af4e7cefb"
+                ]
               },
               "proceedOnFailure": {
                 "type": "boolean",
-                "description": "Override error handling behavior"
+                "description": "Overrides the step's `proceedOnFailure` — whether a failed record continues to\nthe following steps. The failure is an open error of the flow either way."
               },
               "responseMapping": {
-                "_circularRef": "./response-mapping.yml#/ResponseMapping"
+                "$ref": "#/definitions/building-flows_schemas_response-mapping.ResponseMapping"
               },
               "idLockTemplate": {
                 "type": "string",
-                "description": "Overrides the ID lock template on the abstract flow's import \u2014 a handlebars template that generates a lock key so records resolving to the same key are not submitted concurrently."
+                "description": "Overrides the ID lock template on the abstract flow's import — a handlebars template that generates a lock key so records resolving to the same key are not submitted concurrently."
               },
               "dataURITemplate": {
                 "type": "string",
-                "description": "Overrides the data URI template on the abstract flow's import \u2014 a handlebars template that builds a link back to each record in the destination application's UI for error tracking."
+                "description": "Overrides the data URI template on the abstract flow's import — a handlebars template that builds a link back to each record in the destination application's UI for error tracking."
               },
               "pathToMany": {
                 "type": "string",
-                "description": "Overrides the one-to-many path on the abstract flow's import \u2014 the JSON path to child records within each parent record."
+                "description": "Overrides the one-to-many path on the abstract flow's import — the JSON path to child records within each parent record."
               },
               "blobKeyPath": {
                 "type": "string",
-                "description": "Overrides the blob key path on the abstract flow's import \u2014 the path in the input record that holds the blob key identifying file content to import."
+                "description": "Overrides the blob key path on the abstract flow's import — the path in the input record that holds the blob key identifying file content to import."
               },
               "filter": {
                 "type": "object",
@@ -1068,7 +1280,7 @@
               },
               "traceKeyTemplate": {
                 "type": "string",
-                "description": "Overrides the trace key template on the abstract flow's import \u2014 a handlebars template controlling how each record's unique trace key is generated."
+                "description": "Overrides the trace key template on the abstract flow's import — a handlebars template controlling how each record's unique trace key is generated."
               },
               "parsers": {
                 "type": "array",
@@ -1080,7 +1292,7 @@
               "hooks": {
                 "type": "object",
                 "additionalProperties": true,
-                "description": "Overrides the hook configurations on the abstract flow's import \u2014 custom JavaScript hooks that run at fixed points in the import lifecycle."
+                "description": "Overrides which script runs for a hook of this step on the instance. Each key is a\nhook name — one of the import's own hooks (such as `preMap`, `postMap`, or\n`postSubmit`) or the flow step's `postResponseMap` — and its value replaces that\nhook's `function` and `_scriptId`."
               },
               "responseTransform": {
                 "type": "object",
@@ -1114,7 +1326,7 @@
               "preSave": {
                 "type": "object",
                 "additionalProperties": true,
-                "description": "Overrides the preSave hook on the abstract flow's import \u2014 a JavaScript hook that executes before the resource is saved."
+                "description": "Overrides the preSave hook on the abstract flow's import — a JavaScript hook that executes before the resource is saved."
               },
               "settings": {
                 "type": "object",
@@ -1144,13 +1356,14 @@
                 "properties": {
                   "_scriptId": {
                     "type": "string",
-                    "x-celigo-refModel": "scripts",
                     "description": "Reference to the script resource containing the routing logic used in place of the abstract router's script.",
-                    "examples": ["66a1f2c3b4d5e6f7a8b9c0d1"]
+                    "examples": [
+                      "66a1f2c3b4d5e6f7a8b9c0d1"
+                    ]
                   },
                   "function": {
                     "type": "string",
-                    "description": "Function name within the script that returns the branch name for each record."
+                    "description": "Function in that script that replaces the abstract router's `script.function`; it returns each record's branches as zero-based positions in the router's `branches`, such as `[0]`."
                   }
                 }
               },
@@ -1174,7 +1387,7 @@
                     },
                     "inputFilter": {
                       "type": "object",
-                      "description": "Overrides the branch's input filter \u2014 the criteria that determine which records are routed to this branch.",
+                      "description": "Overrides the branch's input filter — the criteria that determine which records are routed to this branch.\nSend `version` and `rules` directly; the export-filter wrapper\n`{type: \"expression\", expression: {...}}` fails the save with 422\n`invalid_router_branch_input_filter`.",
                       "properties": {
                         "version": {
                           "type": "string",
@@ -1183,7 +1396,7 @@
                         "rules": {
                           "type": "object",
                           "additionalProperties": true,
-                          "description": "Filter expression defining the branch's matching criteria, in prefix notation \u2014 the operator first, followed by its operands."
+                          "description": "Filter expression defining the branch's matching criteria, in prefix notation — the operator first, followed by its operands."
                         }
                       }
                     }
@@ -1195,21 +1408,27 @@
         }
       }
     },
-    "overridesHelper": {
+    "building-flows_schemas_overrides-helper.OverridesHelper": {
       "type": "object",
-      "description": "Metadata for abstract flows that declares which fields in the flow's connections,\nexports, imports, and routers are overridable by instance flows.\n\nOnly valid on abstract flows (isAbstract: true). The backend rejects this field\non non-abstract flows. Each entry references a component of the abstract flow by\nits ID and lists the field names that instance flows are allowed to override.\n",
+      "description": "The abstract flow's customizable-properties selection: for the flow and each of its\nconnections, exports, imports, and routers, the properties its instance flows are meant\nto customize. The instance form in integrator.io offers the selected properties.\n\nOnly valid on abstract flows (isAbstract: true). The backend rejects this field\non non-abstract flows. Each entry references a component of the abstract flow by\nits ID and lists the selected property names.\n",
       "properties": {
         "fields": {
           "type": "array",
-          "description": "Flow-level field names that instance flows may override (e.g., \"schedule\", \"timezone\")",
+          "description": "Flow-level properties selected as customizable for instance flows (e.g., \"schedule\", \"timezone\")",
           "items": {
             "type": "string"
           },
-          "examples": [["schedule", "timezone", "settings"]]
+          "examples": [
+            [
+              "schedule",
+              "timezone",
+              "settings"
+            ]
+          ]
         },
         "connections": {
           "type": "array",
-          "description": "Declares which connection-level fields are overridable per abstract flow connection.\n",
+          "description": "The properties selected as customizable for each connection of the abstract flow.\n",
           "items": {
             "type": "object",
             "properties": {
@@ -1219,7 +1438,7 @@
               },
               "fields": {
                 "type": "array",
-                "description": "Field names on this connection that instance flows may override",
+                "description": "Properties of this connection selected as customizable for instance flows",
                 "items": {
                   "type": "string"
                 }
@@ -1229,7 +1448,7 @@
         },
         "exports": {
           "type": "array",
-          "description": "Declares which export-level fields are overridable per abstract flow export.\n",
+          "description": "The properties selected as customizable for each export or lookup step of the abstract flow.\n",
           "items": {
             "type": "object",
             "properties": {
@@ -1239,7 +1458,7 @@
               },
               "fields": {
                 "type": "array",
-                "description": "Field names on this export that instance flows may override",
+                "description": "Properties of this export or lookup step selected as customizable for instance\nflows: paths into the export's own fields (such as `_connectionId` or\n`http.relativeURI`) and names of the step's processors and hooks (such as\n`transformation`, `outputFilter`, or `preSavePage`). For a lookup step the\ncustomizable properties panel in integrator.io also offers the properties of\nthe step's place in the flow and saves them under these names: `inputFilter`,\n`importMapping` (the lookup's own mapping), `resultsMapping`,\n`postResponseMap`, and `proceedOnFailure`.",
                 "items": {
                   "type": "string"
                 }
@@ -1249,7 +1468,7 @@
         },
         "imports": {
           "type": "array",
-          "description": "Declares which import-level fields are overridable per abstract flow import.\n",
+          "description": "The properties selected as customizable for each import step of the abstract flow.\n",
           "items": {
             "type": "object",
             "properties": {
@@ -1259,7 +1478,7 @@
               },
               "fields": {
                 "type": "array",
-                "description": "Field names on this import that instance flows may override",
+                "description": "Properties of this import step selected as customizable for instance flows:\npaths into the import's own fields (such as `_connectionId` or `http.body`) and\nnames of the step's mappings, filters, and hooks (such as `importMapping`,\n`inputFilter`, `preMap`, or `postResponseMap`).",
                 "items": {
                   "type": "string"
                 }
@@ -1269,7 +1488,7 @@
         },
         "routers": {
           "type": "array",
-          "description": "Declares which router-level and branch-level fields are overridable per abstract flow router.\n",
+          "description": "The router-level and branch-level properties selected as customizable for each router of the abstract flow.\n",
           "items": {
             "type": "object",
             "properties": {
@@ -1279,14 +1498,14 @@
               },
               "fields": {
                 "type": "array",
-                "description": "Field names on this router that instance flows may override",
+                "description": "Properties of this router selected as customizable for instance flows",
                 "items": {
                   "type": "string"
                 }
               },
               "branches": {
                 "type": "array",
-                "description": "Per-branch override declarations",
+                "description": "The properties selected as customizable for each branch of this router",
                 "items": {
                   "type": "object",
                   "properties": {
@@ -1296,7 +1515,7 @@
                     },
                     "fields": {
                       "type": "array",
-                      "description": "Field names on this branch that instance flows may override",
+                      "description": "Properties of this branch selected as customizable for instance flows",
                       "items": {
                         "type": "string"
                       }
@@ -1309,138 +1528,42 @@
         }
       }
     },
-    "_flowGroupingId": {
-      "type": ["string", "null"],
-      "format": "objectId",
-      "description": "Flow grouping for organizing related flows in the UI. References an entry in the\nintegration's `flowGroupings` array (not a standalone collection); invalid ids are\nsilently dropped by the server. At runtime the flow's steps read the referenced\ngroup's `settings` under the fixed scope key `flowGrouping` (e.g.\n`{{settings.flowGrouping.<fieldId>}}`).",
-      "examples": ["60a2c4e6f321d800129a1a3c"]
-    },
-    "_keepDeltaBehindFlowId": {
-      "type": "string",
-      "format": "objectId",
-      "x-celigo-refModel": "flows",
-      "description": "Coordinates delta timing so this flow's checkpoint stays behind the referenced flow.\nUsed for parent-child data relationships where the parent must sync first.",
-      "examples": ["60a2c4e6f321d800129a1a3c"]
-    },
-    "_keepDeltaBehindExportId": {
-      "type": "string",
-      "format": "objectId",
-      "x-celigo-refModel": "exports",
-      "description": "Like `_keepDeltaBehindFlowId` but targets a specific export within a flow.",
-      "examples": ["60a2c4e6f321d800129a1a3c"]
-    },
-    "aiDescription": {
+    "building-flows_common-schemas_ai-description.AIDescription": {
       "type": "object",
       "description": "AI-generated descriptions and documentation for the resource.\n\nThis object contains automatically generated content that helps users\nunderstand the purpose, behavior, and configuration of the resource without\nrequiring them to analyze the technical details. The AI-generated content\nis sanitized and safe for display in the UI.\n",
       "properties": {
         "summary": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "Brief AI-generated summary of the resource's purpose and functionality.\n\nThis concise description provides a quick overview of what the resource does,\nwhat systems it interacts with, and its primary role in the integration.\nThe summary is suitable for display in list views, dashboards, and other\ncontexts where space is limited.\n\nMaximum length: 10KB\n",
           "examples": [
             "AI-generated overview of what this resource does and the systems it interacts with."
           ]
         },
         "detailed": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "Comprehensive AI-generated description of the resource's functionality.\n\nThis detailed explanation covers the resource's purpose, configuration details,\ndata flow patterns, filtering logic, and other technical aspects. It provides\nin-depth information suitable for documentation, tooltips, or detailed views\nin the administration interface.\n\nThe content may include HTML formatting for improved readability.\n\nMaximum length: 10KB\n",
           "examples": [
             "<p>A detailed AI-generated explanation of this resource's purpose, configuration, and behavior.</p><p>The text is regenerated when the resource's configuration changes.</p>"
           ]
         },
         "generatedOn": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "format": "date-time",
           "description": "Timestamp indicating when the AI description was generated.\n\nThis field helps track the freshness of the AI-generated content and\ndetermine when it might need to be regenerated due to changes in the\nresource's configuration or behavior.\n\nThe timestamp is recorded in ISO 8601 format with UTC timezone (Z suffix).\n",
-          "examples": ["2023-05-10T13:25:42Z"]
+          "examples": [
+            "2023-05-10T13:25:42Z"
+          ]
         }
-      }
-    },
-    "aliases": {
-      "type": "array",
-      "description": "Named aliases that map to specific resources within the flow.",
-      "items": {
-        "type": "object",
-        "properties": {
-          "alias": {
-            "type": "string",
-            "description": "Alias name.",
-            "examples": ["primaryExport"]
-          },
-          "_exportId": {
-            "type": "string",
-            "format": "objectId",
-            "x-celigo-refModel": "exports",
-            "description": "Export referenced by this alias.",
-            "examples": ["60a2c4e6f321d800129a1a3c"]
-          },
-          "_importId": {
-            "type": "string",
-            "format": "objectId",
-            "x-celigo-refModel": "imports",
-            "description": "Import referenced by this alias.",
-            "examples": ["66a1f2c3b4d5e6f7a8b9c0d1"]
-          },
-          "_flowId": {
-            "type": "string",
-            "format": "objectId",
-            "x-celigo-refModel": "flows",
-            "description": "Flow referenced by this alias.",
-            "examples": ["5f8d43a1b9e5a80011a35f2d"]
-          },
-          "_connectionId": {
-            "type": "string",
-            "format": "objectId",
-            "x-celigo-refModel": "connections",
-            "description": "Connection referenced by this alias.",
-            "examples": ["5f7c579b6411271af4e7cefa"]
-          }
-        }
-      }
-    },
-    "draft": {
-      "type": "boolean",
-      "description": "When true, this flow is a draft that auto-deletes when its expiry passes\n(`draftExpiresAt` in the response). Set at creation; an update can clear the\nflag but never set it.",
-      "x-celigo-ai-guidance": [
-        "POST with `draft: true` arms the draft TTL (the server computes `draftExpiresAt`).\nPUT with `draft: false` clears the flag and the expiry, promoting the draft to a\npermanent flow. PUT with `draft: true` on a non-draft flow is silently ignored,\nand a PUT that omits the field leaves an existing draft flag unchanged."
-      ]
-    },
-    "sandbox": {
-      "type": "boolean",
-      "deprecated": true,
-      "description": "When true, the flow is created in the account's sandbox environment.\nHonored on create only.",
-      "x-celigo-ai-guidance": [
-        "Requires a sandbox subscription \u2014 without one, POST is rejected with 422\n`subscription_not_found`. On PUT the server silently ignores this field;\na flow cannot change environment by updating the document."
-      ]
-    },
-    "preSave": {
-      "type": "object",
-      "description": "Pre-save hook that runs a script before persisting flow changes.",
-      "properties": {
-        "function": {
-          "type": "string",
-          "description": "Function name to invoke.",
-          "examples": ["preSaveFlow"]
-        },
-        "_scriptId": {
-          "type": "string",
-          "format": "objectId",
-          "x-celigo-refModel": "scripts",
-          "description": "Script containing the pre-save function.",
-          "examples": ["66a1f2c3b4d5e6f7a8b9c0d1"]
-        }
-      }
-    },
-    "settingsForm": {
-      "type": "object",
-      "description": "Form definition for collecting flow-level settings from users in the UI.",
-      "additionalProperties": true,
-      "x-celigo-canon": {
-        "decision": "no-constraint",
-        "reason": "Freeform user/integrator payload \u2014 interiors deliberately unconstrained per the campaign rule; do not model keys.",
-        "method": "documented-contract",
-        "verified": "2026-07-03"
       }
     }
-  },
-  "required": ["name"]
+  }
 }

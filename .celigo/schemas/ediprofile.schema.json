@@ -2,155 +2,356 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Celigo ediprofile",
   "type": "object",
-  "description": "EDI profile configuration. The `fileType` field determines which set of\ninterchange control fields apply (X12 ISA/GS or EDIFACT UNB) and is\nimmutable after creation. Fields for the other standard are ignored.",
-  "x-celigo-ai-guidance": [
-    "Request schema for creating or updating an EDI profile."
+  "description": "EDI profile configuration. The `fileType` field determines which set of\ninterchange control fields apply (X12 ISA/GS, EDIFACT UNB, or TRADACOMS STX) and is\nimmutable after creation. Fields for the other standard are ignored.",
+  "required": [
+    "name",
+    "fileType"
   ],
-  "properties": {
-    "name": {
-      "type": "string",
-      "description": "Human-readable name for the EDI profile",
-      "x-celigo-ai-guidance": [
-        "Name the profile after the trading partner and EDI standard whose interchange identity it carries (e.g. \"Acme Corp X12 Profile\"), not after a flow's purpose \u2014 one partner's profile is reused by every document exchange with that partner."
-      ],
-      "examples": ["Acme Corp X12 Profile", "Partner EDIFACT Profile"]
-    },
-    "description": {
-      "type": "string",
-      "description": "Detailed description of the EDI profile's purpose",
-      "examples": ["X12 interchange profile for Acme Corp trading partner"]
-    },
-    "fileType": {
-      "type": "string",
-      "enum": ["edix12", "edifact"],
-      "description": "The EDI standard this profile is configured for. Immutable after creation.",
-      "examples": ["edix12", "edifact"]
-    },
-    "tpInterchangeId": {
-      "type": "string",
-      "description": "Trading partner's interchange identifier (ISA06 for X12, UNB sender/receiver ID for EDIFACT)",
-      "examples": ["ACMECORP", "5412345678901"]
-    },
-    "myInterchangeId": {
-      "type": "string",
-      "description": "Your (sender/receiver) interchange identifier",
-      "examples": ["MYCOMPANY", "1234567890123"]
-    },
-    "controlNumber": {
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 999999999,
-      "default": 1,
-      "description": "Current interchange control number. Incremented with each interchange sent.",
-      "examples": [1, 1001]
-    },
-    "isa01": {
-      "type": "string",
-      "enum": ["00", "01", "02", "03", "04", "05"],
-      "description": "X12 ISA01 \u2014 Authorization Information Qualifier.",
-      "examples": ["00"]
-    },
-    "isa02": {
-      "type": "string",
-      "description": "X12 ISA02 - Authorization Information (10 characters)",
-      "examples": ["          "]
-    },
-    "isa03": {
-      "type": "string",
-      "enum": ["00", "01"],
-      "description": "X12 ISA03 \u2014 Security Information Qualifier.",
-      "examples": ["00"]
-    },
-    "isa04": {
-      "type": "string",
-      "description": "X12 ISA04 - Security Information (10 characters)",
-      "examples": ["          "]
-    },
-    "tpIdQualifier": {
-      "type": "string",
-      "description": "Trading partner ID qualifier. For X12 (ISA05/ISA07): 01 (DUNS), 08 (UCC EDI), 12 (phone), 14 (DUNS+4), ZZ (mutually defined), etc. For EDIFACT: 14 (EAN), ZZZ (mutually defined), etc.",
-      "examples": ["ZZ", "01", "14"]
-    },
-    "myIdQualifier": {
-      "type": "string",
-      "description": "Your (sender/receiver) ID qualifier. Same enum as tpIdQualifier.",
-      "examples": ["ZZ", "01", "14"]
-    },
-    "isa11": {
-      "type": "string",
-      "description": "X12 ISA11 - Repetition Separator (or Interchange Control Standards Identifier in older versions). Single character.",
-      "examples": ["U", "^"]
-    },
-    "isa12": {
-      "type": "string",
-      "description": "X12 ISA12 - Interchange Control Version Number (5 characters)",
-      "examples": ["00401", "00501"]
-    },
-    "isa14": {
-      "type": "string",
-      "enum": ["0", "1"],
-      "description": "X12 ISA14 \u2014 Acknowledgment Requested.",
-      "examples": ["0", "1"]
-    },
-    "isa15": {
-      "type": "string",
-      "enum": ["P", "T"],
-      "description": "X12 ISA15 \u2014 Interchange Usage Indicator.",
-      "examples": ["P", "T"]
-    },
-    "isa16": {
-      "type": "string",
-      "description": "X12 ISA16 - Component Element Separator. Single character.",
-      "examples": [">", ":"]
-    },
-    "tpGroupId": {
-      "type": "string",
-      "description": "X12 GS02 - Trading partner's application sender/receiver code",
-      "examples": ["ACME"]
-    },
-    "myGroupId": {
-      "type": "string",
-      "description": "X12 GS03 - Your application sender/receiver code",
-      "examples": ["MYAPP"]
-    },
-    "gs07": {
-      "type": "string",
-      "enum": ["X", "T"],
-      "description": "X12 GS07 \u2014 Responsible Agency Code.",
-      "examples": ["X"]
-    },
-    "gs08": {
-      "type": "string",
-      "description": "X12 GS08 - Version/Release/Industry Identifier Code",
-      "examples": ["004010", "005010"]
-    },
-    "unb010_0001": {
-      "type": "string",
-      "enum": ["UNOA", "UNOB", "UNOC", "UNOD", "UNOE", "UNOF"],
-      "description": "EDIFACT UNB S001/0001 - Syntax Identifier.",
-      "examples": ["UNOB"]
-    },
-    "unb010_0002": {
-      "type": "string",
-      "enum": ["1", "2", "3"],
-      "description": "EDIFACT UNB S001/0002 - Syntax Version Number.",
-      "examples": ["3"]
-    },
-    "versionNumber": {
-      "type": "string",
-      "description": "EDIFACT message version number (e.g., \"D\" for directory).",
-      "examples": ["D"]
-    },
-    "releaseNumber": {
-      "type": "string",
-      "description": "EDIFACT message release number.",
-      "examples": ["96A", "01B", "14A"]
-    },
-    "controllingAgency": {
-      "type": "string",
-      "description": "EDIFACT controlling agency code.",
-      "examples": ["UN", "EC", "AA"]
+  "allOf": [
+    {
+      "$ref": "#/definitions/building-b2b_ediprofile-schemas_base.EDIProfileBase"
     }
-  },
-  "required": ["name", "fileType"]
+  ],
+  "definitions": {
+    "building-b2b_ediprofile-schemas_base.EDIProfileBase": {
+      "type": "object",
+      "description": "Writable EDI profile fields shared by the request and response schemas.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Human-readable name for the EDI profile",
+          "examples": [
+            "Acme Corp X12 Profile",
+            "Partner EDIFACT Profile"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed description of the EDI profile's purpose",
+          "examples": [
+            "X12 interchange profile for Acme Corp trading partner"
+          ]
+        },
+        "fileType": {
+          "type": "string",
+          "enum": [
+            "edix12",
+            "edifact",
+            "tradacoms"
+          ],
+          "description": "The EDI standard this profile is configured for. Immutable after creation: a PUT\nthat sends a different value fails with 422 `invalid_field`. The list operation's\n`fileType` query parameter filters on the same three values.",
+          "examples": [
+            "edix12",
+            "edifact",
+            "tradacoms"
+          ],
+          "markdownEnumDescriptions": [
+            "ANSI X12 EDI standard using ISA/GS envelope segments.",
+            "UN/EDIFACT EDI standard using UNB envelope segments.",
+            "UK TRADACOMS EDI standard using STX/END envelope segments; pairs with `delimited/tradacoms` file definitions."
+          ]
+        },
+        "tpInterchangeId": {
+          "type": "string",
+          "description": "Trading partner's interchange identifier: the sender ID on files the partner sends and the\nreceiver ID on files you send (X12 ISA06 and ISA08 respectively; the UNB sender and\nrecipient in EDIFACT). On an X12 profile, store it unpadded: parsing compares an inbound\nfile's ISA06 without its padding, so a value padded to 15 characters fails every inbound\nfile (`Interchange Sender ID with data <id> in the EDI file doesn't match with the expected\ndata in the EDI profile.`).",
+          "examples": [
+            "ACMECORP",
+            "5412345678901"
+          ]
+        },
+        "myInterchangeId": {
+          "type": "string",
+          "description": "Your interchange identifier: the receiver ID on files the partner sends and the sender ID\non files you send (X12 ISA08 and ISA06 respectively; the UNB recipient and sender in\nEDIFACT). On an X12 profile, store it unpadded: parsing compares an inbound file's ISA08\nwithout its padding, so a value padded to 15 characters fails every inbound file\n(`Interchange Receiver ID with data <id> in the EDI file doesn't match with the expected\ndata in the EDI profile.`).",
+          "examples": [
+            "MYCOMPANY",
+            "1234567890123"
+          ]
+        },
+        "controlNumber": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99999999999999,
+          "default": 1,
+          "description": "Current interchange control number, incremented with each interchange sent. X12 and\nEDIFACT profiles accept 1 to 999999999; a `tradacoms` profile accepts up to the largest\nnumber with `controlNumberLength` digits (999999 at the default of six), and a larger\nvalue fails the save with 422. The default applies on create only: a PUT that omits\n`controlNumber` removes it.",
+          "examples": [
+            1,
+            1001
+          ]
+        },
+        "isa01": {
+          "type": "string",
+          "enum": [
+            "00",
+            "01",
+            "02",
+            "03",
+            "04",
+            "05"
+          ],
+          "description": "X12 ISA01 — Authorization Information Qualifier.",
+          "examples": [
+            "00"
+          ],
+          "markdownEnumDescriptions": [
+            "No authorization information present.",
+            "Authorization type 01.",
+            "Authorization type 02.",
+            "Authorization type 03.",
+            "Authorization type 04.",
+            "Authorization type 05."
+          ]
+        },
+        "isa02": {
+          "type": "string",
+          "description": "X12 ISA02 — Authorization Information. When parsing, an inbound file's ISA02 must match\nthis value after trimming (`data_mismatch` otherwise), so a blank ISA02 matches `\"\"` and\nnot ten spaces or one (values some trading partner connector forms prescribe).",
+          "examples": [
+            ""
+          ]
+        },
+        "isa03": {
+          "type": "string",
+          "enum": [
+            "00",
+            "01"
+          ],
+          "description": "X12 ISA03 — Security Information Qualifier.",
+          "examples": [
+            "00"
+          ],
+          "markdownEnumDescriptions": [
+            "No security information present.",
+            "Password-based security."
+          ]
+        },
+        "isa04": {
+          "type": "string",
+          "description": "X12 ISA04 — Security Information. When parsing, an inbound file's ISA04 must match this\nvalue after trimming (`data_mismatch` otherwise), so a blank ISA04 matches `\"\"` and not\nten spaces or one (values some trading partner connector forms prescribe).",
+          "examples": [
+            ""
+          ]
+        },
+        "tpIdQualifier": {
+          "type": "string",
+          "description": "Trading partner ID qualifier.\n\nFor X12 (ISA05/ISA07): Values include 01 (DUNS), 08 (UCC EDI), 12 (phone),\n14 (DUNS+4), ZZ (mutually defined), etc.\n\nFor EDIFACT: Values include 14 (EAN), ZZZ (mutually defined), etc.\n",
+          "examples": [
+            "ZZ",
+            "01",
+            "14"
+          ]
+        },
+        "myIdQualifier": {
+          "type": "string",
+          "description": "Your (sender/receiver) ID qualifier. Same enum as tpIdQualifier.\n",
+          "examples": [
+            "ZZ",
+            "01",
+            "14"
+          ]
+        },
+        "isa11": {
+          "type": "string",
+          "description": "X12 ISA11 - Repetition Separator (or Interchange Control Standards Identifier\nin older versions). Single character.\n",
+          "examples": [
+            "U",
+            "^"
+          ]
+        },
+        "isa12": {
+          "type": "string",
+          "description": "X12 ISA12 - Interchange Control Version Number (5 characters)",
+          "examples": [
+            "00401",
+            "00501"
+          ]
+        },
+        "isa14": {
+          "type": "string",
+          "enum": [
+            "0",
+            "1"
+          ],
+          "description": "X12 ISA14 — Acknowledgment Requested.",
+          "examples": [
+            "0",
+            "1"
+          ],
+          "markdownEnumDescriptions": [
+            "No interchange acknowledgment requested.",
+            "Interchange acknowledgment requested (TA1)."
+          ]
+        },
+        "isa15": {
+          "type": "string",
+          "enum": [
+            "P",
+            "T"
+          ],
+          "description": "X12 ISA15 — Interchange Usage Indicator.",
+          "examples": [
+            "P",
+            "T"
+          ],
+          "markdownEnumDescriptions": [
+            "Production data interchange.",
+            "Test data interchange."
+          ]
+        },
+        "isa16": {
+          "type": "string",
+          "description": "X12 ISA16 - Component Element Separator. Single character.",
+          "examples": [
+            ">",
+            ":"
+          ]
+        },
+        "tpGroupId": {
+          "type": "string",
+          "description": "Trading partner's X12 application code: GS02 (sender) on files the partner sends and GS03\n(receiver) on files you send.",
+          "examples": [
+            "ACME"
+          ]
+        },
+        "myGroupId": {
+          "type": "string",
+          "description": "Your X12 application code: GS03 (receiver) on files the partner sends and GS02 (sender) on\nfiles you send.",
+          "examples": [
+            "MYAPP"
+          ]
+        },
+        "gs07": {
+          "type": "string",
+          "enum": [
+            "X",
+            "T"
+          ],
+          "description": "X12 GS07 — Responsible Agency Code.",
+          "examples": [
+            "X"
+          ],
+          "markdownEnumDescriptions": [
+            "Accredited Standards Committee X12.",
+            "Transportation Data Coordinating Committee."
+          ]
+        },
+        "gs08": {
+          "type": "string",
+          "description": "X12 GS08 - Version/Release/Industry Identifier Code",
+          "examples": [
+            "004010",
+            "005010"
+          ]
+        },
+        "unb010_0001": {
+          "type": "string",
+          "enum": [
+            "UNOA",
+            "UNOB",
+            "UNOC",
+            "UNOD",
+            "UNOE",
+            "UNOF"
+          ],
+          "description": "EDIFACT UNB S001/0001 - Syntax Identifier.\nIdentifies the character set used in the interchange.\n",
+          "examples": [
+            "UNOB"
+          ],
+          "markdownEnumDescriptions": [
+            "Level A character set (uppercase letters, digits, and basic punctuation).",
+            "Level B character set (Level A plus lowercase letters).",
+            "Level C character set (ISO 8859-1 Latin-1).",
+            "Level D character set (ISO 8859-2 Latin-2).",
+            "Level E character set (ISO 8859-5 Cyrillic).",
+            "Level F character set (ISO 8859-7 Greek)."
+          ]
+        },
+        "unb010_0002": {
+          "type": "string",
+          "enum": [
+            "1",
+            "2",
+            "3"
+          ],
+          "description": "EDIFACT UNB S001/0002 - Syntax Version Number.\n",
+          "examples": [
+            "3"
+          ],
+          "markdownEnumDescriptions": [
+            "EDIFACT syntax version 1.",
+            "EDIFACT syntax version 2.",
+            "EDIFACT syntax version 3."
+          ]
+        },
+        "versionNumber": {
+          "type": "string",
+          "description": "EDIFACT message version number (e.g., \"D\" for directory).\n",
+          "examples": [
+            "D"
+          ]
+        },
+        "releaseNumber": {
+          "type": "string",
+          "description": "EDIFACT message release number.\n",
+          "examples": [
+            "96A",
+            "01B",
+            "14A"
+          ]
+        },
+        "controllingAgency": {
+          "type": "string",
+          "description": "EDIFACT controlling agency code.\n",
+          "examples": [
+            "UN",
+            "EC",
+            "AA"
+          ]
+        },
+        "stxSyntaxId": {
+          "type": "string",
+          "description": "TRADACOMS STX syntax identifier written to the interchange header.",
+          "examples": [
+            "ANA"
+          ]
+        },
+        "stxSyntaxVersion": {
+          "type": "string",
+          "description": "TRADACOMS STX syntax version written to the interchange header.",
+          "examples": [
+            "1"
+          ]
+        },
+        "myInterchangeName": {
+          "type": "string",
+          "description": "Your interchange name, sent in the STX header alongside `myInterchangeId`.",
+          "examples": [
+            "MY COMPANY LTD"
+          ]
+        },
+        "tpInterchangeName": {
+          "type": "string",
+          "description": "Trading partner's interchange name, sent in the STX header alongside `tpInterchangeId`.",
+          "examples": [
+            "ACME RETAIL LTD"
+          ]
+        },
+        "stxIncludeTime": {
+          "type": "boolean",
+          "description": "When true, the STX header carries the transmission time as well as the date.",
+          "examples": [
+            true
+          ]
+        },
+        "controlNumberLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14,
+          "default": 6,
+          "description": "Number of digits in the TRADACOMS interchange control number, which caps\n`controlNumber`; stored only on a `tradacoms` profile. The default applies on create\nonly: a PUT that omits it removes it and leaves `controlNumber` uncapped, so send it\non every PUT. A non-integer or `null` value fails the save with 422 `invalid_type`\n\"Provided Control Number Length is of incorrect data type, expected Number but\nreceived Decimal.\" (or `Null`).",
+          "examples": [
+            6
+          ]
+        }
+      }
+    }
+  }
 }
